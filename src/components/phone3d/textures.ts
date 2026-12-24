@@ -188,6 +188,296 @@ export function createScreenTexture(
   return texture;
 }
 
+/**
+ * Generates a bright, luminous Xiaomi 17 Pro-style secondary Rear AMOLED display texture
+ * matching the phone's active wallpaper with a crisp rear clock & selfie/battery widget.
+ */
+export function createRearScreenTexture(
+  accentHex: string,
+  wallpaperId: WallpaperStyleId = 'titanium-wave',
+  aspectRatio = 1.15
+): THREE.CanvasTexture {
+  // 1. Render the full-resolution matching wallpaper onto an offscreen canvas so all 6 wallpapers align 1:1
+  const srcW = 1024;
+  const srcH = 2048;
+  const src = document.createElement('canvas');
+  src.width = srcW;
+  src.height = srcH;
+  const sCtx = src.getContext('2d')!;
+
+  const baseAccent = new THREE.Color(accentHex || '#38bdf8');
+  const accentLight = `#${baseAccent.clone().lerp(new THREE.Color('#ffffff'), 0.45).getHexString()}`;
+  const accentMid = `#${baseAccent.clone().lerp(new THREE.Color('#38bdf8'), 0.3).getHexString()}`;
+  const accentCss = `#${baseAccent.getHexString()}`;
+
+  switch (wallpaperId) {
+    case 'aurora-mesh':
+      drawAuroraMeshWallpaper(sCtx, srcW, srcH, accentCss, accentLight);
+      break;
+    case 'topo-cad':
+      drawTopoCadWallpaper(sCtx, srcW, srcH, accentCss, accentLight);
+      break;
+    case 'solar-horizon':
+      drawSolarHorizonWallpaper(sCtx, srcW, srcH, accentCss, accentLight);
+      break;
+    case 'obsidian-rings':
+      drawObsidianRingsWallpaper(sCtx, srcW, srcH, accentCss, accentLight, accentMid);
+      break;
+    case 'botanical-glass':
+      drawBotanicalGlassWallpaper(sCtx, srcW, srcH, accentCss, accentLight);
+      break;
+    case 'titanium-wave':
+    default:
+      drawTitaniumWaveWallpaper(sCtx, srcW, srcH, accentCss, accentLight, accentMid);
+      break;
+  }
+
+  // 2. Crop the vivid hero region of the wallpaper into the crisp bezel-less AMOLED canvas
+  const clampedAspect = Math.max(0.65, Math.min(1.75, aspectRatio));
+  const outH = 768;
+  const outW = Math.round(outH * clampedAspect);
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d')!;
+
+  const cropH = Math.min(srcH, Math.round(srcW / clampedAspect));
+  const cropY = Math.round((srcH - cropH) * 0.54);
+  ctx.drawImage(src, 0, cropY, srcW, cropH, 0, 0, outW, outH);
+
+  // Bright luminous OLED radiance boost so the rear display glows vividly in Studio view
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  const oledGlow = ctx.createRadialGradient(
+    outW * 0.5,
+    outH * 0.44,
+    28,
+    outW * 0.5,
+    outH * 0.44,
+    Math.max(outW, outH) * 0.78
+  );
+  oledGlow.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+  oledGlow.addColorStop(0.58, 'rgba(224, 242, 254, 0.11)');
+  oledGlow.addColorStop(1, 'rgba(200, 225, 255, 0.03)');
+  ctx.fillStyle = oledGlow;
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.restore();
+
+  // Whisper-soft top & bottom editorial scrim for crisp lockscreen readability (zero boxy borders!)
+  const scrim = ctx.createLinearGradient(0, 0, 0, outH);
+  scrim.addColorStop(0, 'rgba(4, 8, 18, 0.26)');
+  scrim.addColorStop(0.26, 'rgba(4, 8, 18, 0.04)');
+  scrim.addColorStop(0.66, 'rgba(4, 8, 18, 0.06)');
+  scrim.addColorStop(1, 'rgba(4, 8, 18, 0.34)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, 0, outW, outH);
+
+  // Subtle 2.5D curved-edge optical depth vignette right at the outer glass perimeter
+  const edgeVig = ctx.createRadialGradient(
+    outW * 0.5,
+    outH * 0.5,
+    Math.min(outW, outH) * 0.38,
+    outW * 0.5,
+    outH * 0.5,
+    Math.max(outW, outH) * 0.72
+  );
+  edgeVig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  edgeVig.addColorStop(0.82, 'rgba(2, 6, 14, 0.08)');
+  edgeVig.addColorStop(1, 'rgba(2, 6, 14, 0.26)');
+  ctx.fillStyle = edgeVig;
+  ctx.fillRect(0, 0, outW, outH);
+
+  // Top status row: clean date + warm weather sun dot on left, authentic rounded battery pill on right
+  const statusY = 66;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = 10;
+
+  // Mini glowing sun icon beside date
+  const sunX = 58;
+  const sunY = statusY - 4;
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.42)';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 17, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.font = '600 32px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TUE 19 · 21°', 86, statusY - 2);
+
+  // Authentic vector battery icon + 92% charge bar on top-right
+  const batW = 54;
+  const batH = 26;
+  const batX = outW - batW - 52;
+  const batY = statusY - batH / 2 - 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.76)';
+  ctx.lineWidth = 2.8;
+  roundRect(ctx, batX, batY, batW, batH, 7);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+  roundRect(ctx, batX + batW + 3.5, batY + 7, 4.5, 12, 2);
+  ctx.fill();
+  ctx.fillStyle = '#4ade80';
+  roundRect(ctx, batX + 4.5, batY + 4.5, (batW - 9) * 0.92, batH - 9, 3.5);
+  ctx.fill();
+  ctx.restore();
+
+  // Hero flagship HyperOS / Xiaomi 17 Pro-style luminous full-bleed clock ("09:41")
+  const clockSize = Math.round(Math.min(outW * 0.30, 232));
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${clockSize}px "Space Grotesk", system-ui, sans-serif`;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 7;
+  // Crisp glass-white clock gradient
+  const clockGrad = ctx.createLinearGradient(0, outH * 0.36, 0, outH * 0.62);
+  clockGrad.addColorStop(0, '#ffffff');
+  clockGrad.addColorStop(0.75, 'rgba(248, 250, 252, 0.96)');
+  clockGrad.addColorStop(1, 'rgba(226, 232, 240, 0.88)');
+  ctx.fillStyle = clockGrad;
+  ctx.fillText('09:41', outW / 2, outH * 0.48);
+  // Second soft OLED white glow pass
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.42)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 0;
+  ctx.fillText('09:41', outW / 2, outH * 0.48);
+  ctx.restore();
+
+  // Sleek translucent Liquid-Glass bottom live-activity dock (camera preview trigger + equalizer bars)
+  const pillW = Math.min(outW - 84, 460);
+  const pillH = 78;
+  const pillX = (outW - pillW) / 2;
+  const pillY = outH - pillH - 44;
+  ctx.save();
+  const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillH);
+  pillGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+  pillGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.32)');
+  pillGrad.addColorStop(1, 'rgba(10, 15, 28, 0.46)');
+  ctx.fillStyle = pillGrad;
+  roundRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  // Top liquid-glass specular rim along pill
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(pillX + 34, pillY + 2);
+  ctx.lineTo(pillX + pillW - 34, pillY + 2);
+  ctx.stroke();
+
+  // Left circular translucent camera viewfinder icon
+  const icoX = pillX + 42;
+  const icoY = pillY + pillH / 2;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  roundRect(ctx, icoX - 18, icoY - 12, 36, 25, 6);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.beginPath();
+  ctx.arc(icoX, icoY + 0.5, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(icoX, icoY + 0.5, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Center crisp caption
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.font = '600 26px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillText(pillW >= 340 ? 'Rear Viewfinder' : 'Viewfinder', pillX + 76, icoY + 1);
+
+  // Right live audio/sensor pulse bars
+  const barBaseX = pillX + pillW - 56;
+  const barHeights = [14, 28, 20, 12];
+  ctx.fillStyle = accentLight;
+  barHeights.forEach((bh, idx) => {
+    roundRect(ctx, barBaseX + idx * 10, icoY - bh / 2, 5.5, bh, 3);
+    ctx.fill();
+  });
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Photorealistic optical cover-glass studio reflection & curved-edge specular glaze texture
+ * for the All-Glass camera plateau (alpha-blended cleanly over the recessed optical chamber
+ * so lenses, AR domes, aux sensors, and bezel-less Rear Screen gleam underneath real glass!).
+ */
+export function createOpticalGlassSheenTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. Primary sleek diagonal studio softbox reflection sweeping gently across upper-left glass
+  ctx.save();
+  const diag = ctx.createLinearGradient(0, 0, W * 0.95, H * 0.85);
+  diag.addColorStop(0.0, 'rgba(255, 255, 255, 0.22)');
+  diag.addColorStop(0.14, 'rgba(241, 248, 255, 0.14)');
+  diag.addColorStop(0.28, 'rgba(224, 242, 254, 0.03)');
+  diag.addColorStop(0.46, 'rgba(255, 255, 255, 0.0)');
+  diag.addColorStop(0.64, 'rgba(186, 230, 253, 0.05)');
+  diag.addColorStop(0.74, 'rgba(255, 255, 255, 0.09)');
+  diag.addColorStop(0.84, 'rgba(255, 255, 255, 0.0)');
+  diag.addColorStop(1.0, 'rgba(203, 213, 225, 0.08)');
+  ctx.fillStyle = diag;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // 2. Crisp curved-edge top & side optical glass rim catchlight (simulates 2.5D sapphire edge refraction!)
+  const topLip = ctx.createLinearGradient(0, 0, 0, H * 0.14);
+  topLip.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+  topLip.addColorStop(0.28, 'rgba(226, 232, 240, 0.08)');
+  topLip.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = topLip;
+  ctx.fillRect(0, 0, W, H * 0.14);
+
+  const botLip = ctx.createLinearGradient(0, H, 0, H * 0.88);
+  botLip.addColorStop(0, 'rgba(186, 230, 253, 0.16)');
+  botLip.addColorStop(0.4, 'rgba(186, 230, 253, 0.03)');
+  botLip.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = botLip;
+  ctx.fillRect(0, H * 0.88, W, H * 0.12);
+
+  // 3. Subtle sapphire AR micro-sheen bloom near upper-right edge
+  const arBloom = ctx.createRadialGradient(W * 0.82, H * 0.16, 10, W * 0.82, H * 0.16, W * 0.42);
+  arBloom.addColorStop(0, 'rgba(125, 211, 252, 0.14)');
+  arBloom.addColorStop(0.55, 'rgba(167, 139, 250, 0.04)');
+  arBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = arBloom;
+  ctx.fillRect(0, 0, W, H);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /* ============================================================================
  * 6 FLAGSHIP WALLPAPER RENDERERS
  * ============================================================================ */
@@ -200,107 +490,97 @@ function drawTitaniumWaveWallpaper(
   accentLight: string,
   accentMid: string
 ) {
-  // Bright luminous flagship sapphire-titanium gradient backdrop
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#0f2342');
-  bg.addColorStop(0.28, '#1a3a66');
-  bg.addColorStop(0.56, '#27598f');
-  bg.addColorStop(0.82, '#17365e');
-  bg.addColorStop(1, '#0e1d36');
+  // Apple/Pixel-grade "Liquid Glass" — deep midnight indigo base with luminous iridescent glass folds
+  const bg = ctx.createLinearGradient(0, 0, W * 0.65, H);
+  bg.addColorStop(0, '#070f24');
+  bg.addColorStop(0.28, '#102454');
+  bg.addColorStop(0.58, '#1e3a78');
+  bg.addColorStop(0.84, '#13244a');
+  bg.addColorStop(1, '#081126');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Radiant luminous upper-middle bloom behind clock & waves
+  // Sculpted volumetric glass light fields (soft studio bloom behind clock + luminous central fold)
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  const topBloom = ctx.createRadialGradient(W * 0.5, H * 0.28, 20, W * 0.5, H * 0.28, 760);
-  topBloom.addColorStop(0, 'rgba(125, 211, 252, 0.55)');
-  topBloom.addColorStop(0.42, hexAlpha(accentMid, 0.34));
+  const topBloom = ctx.createRadialGradient(W * 0.5, H * 0.24, 10, W * 0.5, H * 0.24, 720);
+  topBloom.addColorStop(0, 'rgba(186, 230, 253, 0.58)');
+  topBloom.addColorStop(0.45, hexAlpha(accentMid, 0.36));
   topBloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = topBloom;
   ctx.fillRect(0, 0, W, H);
 
-  const glow1 = ctx.createRadialGradient(W * 0.72, H * 0.56, 30, W * 0.72, H * 0.56, 740);
-  glow1.addColorStop(0, 'rgba(224, 242, 254, 0.68)');
-  glow1.addColorStop(0.38, hexAlpha(accentLight, 0.48));
-  glow1.addColorStop(0.7, hexAlpha(accentHex, 0.24));
-  glow1.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow1;
+  const prismLeft = ctx.createRadialGradient(W * 0.16, H * 0.64, 20, W * 0.16, H * 0.64, 680);
+  prismLeft.addColorStop(0, 'rgba(240, 171, 252, 0.62)');
+  prismLeft.addColorStop(0.45, 'rgba(99, 102, 241, 0.38)');
+  prismLeft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = prismLeft;
   ctx.fillRect(0, 0, W, H);
 
-  const glow2 = ctx.createRadialGradient(W * 0.24, H * 0.74, 20, W * 0.24, H * 0.74, 620);
-  glow2.addColorStop(0, 'rgba(147, 197, 253, 0.54)');
-  glow2.addColorStop(0.5, 'rgba(56, 189, 248, 0.28)');
-  glow2.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow2;
+  const prismRight = ctx.createRadialGradient(W * 0.84, H * 0.52, 20, W * 0.84, H * 0.52, 740);
+  prismRight.addColorStop(0, 'rgba(103, 232, 249, 0.72)');
+  prismRight.addColorStop(0.42, hexAlpha(accentLight, 0.45));
+  prismRight.addColorStop(0.75, hexAlpha(accentHex, 0.22));
+  prismRight.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = prismRight;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
-  // Sculpted luminous platinum & cobalt titanium silk ribbons
-  const ribbons = [
-    { y0: 940, y1: 1450, cp1x: 240, cp1y: 720, cp2x: 820, cp2y: 1580, width: 310, c1: '#1d4ed8', c2: '#38bdf8', c3: '#e0f2fe', rim: '#ffffff' },
-    { y0: 1120, y1: 1650, cp1x: 340, cp1y: 860, cp2x: 720, cp2y: 1760, width: 260, c1: '#2563eb', c2: accentLight, c3: '#bae6fd', rim: '#ffffff' },
-    { y0: 1320, y1: 1830, cp1x: 160, cp1y: 1120, cp2x: 860, cp2y: 1900, width: 230, c1: '#0284c7', c2: '#7dd3fc', c3: '#f0f9ff', rim: '#ffffff' },
+  // Layered sculptural liquid-glass S-waves with pearlescent caustics
+  const folds = [
+    { y0: 960, y1: 1480, cp1x: 240, cp1y: 660, cp2x: 820, cp2y: 1580, w: 340, c1: '#1d4ed8', c2: '#38bdf8', c3: '#f5d0fe', rim: '#ffffff' },
+    { y0: 1180, y1: 1700, cp1x: 340, cp1y: 920, cp2x: 720, cp2y: 1820, w: 280, c1: '#4338ca', c2: '#67e8f9', c3: '#e0f2fe', rim: '#f8fafc' },
+    { y0: 1420, y1: 1940, cp1x: 180, cp1y: 1180, cp2x: 860, cp2y: 1960, w: 250, c1: '#0369a1', c2: '#818cf8', c3: '#ffffff', rim: '#e0f2fe' },
   ];
 
-  ribbons.forEach((r, idx) => {
+  folds.forEach((f, idx) => {
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(-120, r.y0);
-    ctx.bezierCurveTo(r.cp1x, r.cp1y, r.cp2x, r.cp2y, W + 120, r.y1);
-    ctx.lineTo(W + 120, r.y1 + r.width);
-    ctx.bezierCurveTo(r.cp2x - 40, r.cp2y + r.width * 0.9, r.cp1x + 40, r.cp1y + r.width * 1.05, -120, r.y0 + r.width);
+    ctx.moveTo(-120, f.y0);
+    ctx.bezierCurveTo(f.cp1x, f.cp1y, f.cp2x, f.cp2y, W + 120, f.y1);
+    ctx.lineTo(W + 120, f.y1 + f.w);
+    ctx.bezierCurveTo(f.cp2x - 50, f.cp2y + f.w * 0.88, f.cp1x + 50, f.cp1y + f.w * 1.06, -120, f.y0 + f.w);
     ctx.closePath();
 
-    const grad = ctx.createLinearGradient(0, r.y0 - 140, W, r.y1 + r.width);
-    grad.addColorStop(0, r.c1);
-    grad.addColorStop(0.38, r.c2);
-    grad.addColorStop(0.68, r.c3);
-    grad.addColorStop(1, '#1e3a8a');
+    const grad = ctx.createLinearGradient(0, f.y0 - 120, W, f.y1 + f.w);
+    grad.addColorStop(0, f.c1);
+    grad.addColorStop(0.35, f.c2);
+    grad.addColorStop(0.68, f.c3);
+    grad.addColorStop(1, '#1e1b4b');
     ctx.fillStyle = grad;
-    ctx.shadowColor = 'rgba(7, 19, 44, 0.45)';
-    ctx.shadowBlur = 42;
-    ctx.shadowOffsetY = 16;
+    ctx.shadowColor = 'rgba(5, 11, 28, 0.55)';
+    ctx.shadowBlur = 46;
+    ctx.shadowOffsetY = 18;
     ctx.fill();
 
-    // Bright glowing specular rim edge along the top curve of each ribbon
-    ctx.shadowBlur = 18;
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.6)';
+    // Crisp luminous glass refraction crest along top curve
+    ctx.shadowBlur = 22;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.72)';
     ctx.beginPath();
-    ctx.moveTo(-120, r.y0);
-    ctx.bezierCurveTo(r.cp1x, r.cp1y, r.cp2x, r.cp2y, W + 120, r.y1);
-    const rimGrad = ctx.createLinearGradient(0, r.y0, W, r.y1);
-    rimGrad.addColorStop(0, 'rgba(255,255,255,0.28)');
-    rimGrad.addColorStop(0.38, hexAlpha(r.rim, 0.96 - idx * 0.1));
-    rimGrad.addColorStop(0.7, 'rgba(224,242,254,0.82)');
-    rimGrad.addColorStop(1, 'rgba(255,255,255,0.32)');
+    ctx.moveTo(-120, f.y0);
+    ctx.bezierCurveTo(f.cp1x, f.cp1y, f.cp2x, f.cp2y, W + 120, f.y1);
+    const rimGrad = ctx.createLinearGradient(0, f.y0, W, f.y1);
+    rimGrad.addColorStop(0, 'rgba(255,255,255,0.22)');
+    rimGrad.addColorStop(0.42, hexAlpha(f.rim, 0.98 - idx * 0.1));
+    rimGrad.addColorStop(0.75, 'rgba(186,230,253,0.85)');
+    rimGrad.addColorStop(1, 'rgba(255,255,255,0.25)');
     ctx.strokeStyle = rimGrad;
-    ctx.lineWidth = 6 - idx * 0.8;
+    ctx.lineWidth = 7 - idx;
     ctx.stroke();
-
-    // Crisp brushed titanium contour hairlines inside ribbon
-    ctx.shadowBlur = 0;
-    for (let s = 1; s <= 5; s++) {
-      const off = s * (r.width / 6.5);
-      ctx.beginPath();
-      ctx.moveTo(-120, r.y0 + off);
-      ctx.bezierCurveTo(r.cp1x + s * 6, r.cp1y + off, r.cp2x - s * 6, r.cp2y + off * 0.92, W + 120, r.y1 + off);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.22 - s * 0.025})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
     ctx.restore();
   });
 
-  // Floating luminous glass specular arcs
+  // Subtle crystalline specular orb accent
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 2.5;
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.arc(W * 0.5, H * 0.62, 240 + i * 105, Math.PI * 1.08, Math.PI * 1.92);
-    ctx.stroke();
-  }
+  ctx.globalCompositeOperation = 'screen';
+  const orb = ctx.createRadialGradient(W * 0.66, H * 0.58, 12, W * 0.66, H * 0.58, 220);
+  orb.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
+  orb.addColorStop(0.35, 'rgba(125, 211, 252, 0.32)');
+  orb.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = orb;
+  ctx.beginPath();
+  ctx.arc(W * 0.66, H * 0.58, 220, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -524,88 +804,64 @@ function drawSolarHorizonWallpaper(
   accentHex: string,
   accentLight: string
 ) {
-  // Radiant golden-hour sunrise sky (vivid, glowing, warm HDR gradient)
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#2a1242');
-  sky.addColorStop(0.22, '#6b1d4e');
-  sky.addColorStop(0.44, '#c23b3b');
-  sky.addColorStop(0.6, '#f97316');
-  sky.addColorStop(0.69, '#fbbf24');
-  sky.addColorStop(0.75, '#fef9c3');
-  sky.addColorStop(0.79, '#2a121b');
-  sky.addColorStop(1, '#140914');
+  // Sculpted "Dusk Dunes" — rich violet-magenta twilight sky over sunlit coral & amber desert ridges
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.68);
+  sky.addColorStop(0, '#1c0f38');
+  sky.addColorStop(0.32, '#5c184c');
+  sky.addColorStop(0.62, '#c23b56');
+  sky.addColorStop(0.84, '#f97316');
+  sky.addColorStop(1, '#fde047');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
-  // Blazing solar atmospheric corona behind horizon
-  const sunX = W * 0.5;
-  const sunY = H * 0.675;
+  // Soft radiant sunset halo behind the ridges
+  const sunX = W * 0.58;
+  const sunY = H * 0.54;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  const corona = ctx.createRadialGradient(sunX, sunY, 30, sunX, sunY, 760);
-  corona.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  corona.addColorStop(0.22, 'rgba(254, 240, 138, 0.92)');
-  corona.addColorStop(0.48, 'rgba(251, 146, 60, 0.62)');
-  corona.addColorStop(0.76, hexAlpha(accentHex, 0.3));
+  const corona = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 720);
+  corona.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  corona.addColorStop(0.25, 'rgba(254, 240, 138, 0.85)');
+  corona.addColorStop(0.55, 'rgba(251, 146, 60, 0.52)');
+  corona.addColorStop(0.82, hexAlpha(accentHex, 0.24));
   corona.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = corona;
   ctx.fillRect(0, 0, W, H);
+  ctx.restore();
 
-  // Volumetric light rays radiating upward from solar limb
-  for (let i = -6; i <= 6; i++) {
-    const angle = -Math.PI / 2 + i * 0.13;
+  // 4 layered minimalist desert dunes with glowing warm-lit crests and deep velvet shadow slopes
+  const dunes = [
+    { yL: 1080, yR: 1160, cp1x: 340, cp1y: 940, cp2x: 720, cp2y: 1210, top: '#fb923c', bot: '#7c2d12', rim: '#fef08a' },
+    { yL: 1260, yR: 1320, cp1x: 280, cp1y: 1360, cp2x: 680, cp2y: 1120, top: '#ea580c', bot: '#4a1525', rim: '#fed7aa' },
+    { yL: 1470, yR: 1520, cp1x: 380, cp1y: 1340, cp2x: 760, cp2y: 1620, top: '#9a2a42', bot: '#280d22', rim: hexAlpha(accentLight, 0.72) },
+    { yL: 1690, yR: 1740, cp1x: 260, cp1y: 1790, cp2x: 700, cp2y: 1580, top: '#4c1432', bot: '#120718', rim: 'rgba(251, 146, 60, 0.55)' },
+  ];
+
+  for (const d of dunes) {
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(sunX, sunY);
-    ctx.lineTo(sunX + Math.cos(angle - 0.035) * 1050, sunY + Math.sin(angle - 0.035) * 1050);
-    ctx.lineTo(sunX + Math.cos(angle + 0.035) * 1050, sunY + Math.sin(angle + 0.035) * 1050);
+    ctx.moveTo(-40, d.yL);
+    ctx.bezierCurveTo(d.cp1x, d.cp1y, d.cp2x, d.cp2y, W + 40, d.yR);
+    ctx.lineTo(W + 40, H + 40);
+    ctx.lineTo(-40, H + 40);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
+
+    const g = ctx.createLinearGradient(0, Math.min(d.yL, d.cp1y) - 40, 0, H);
+    g.addColorStop(0, d.top);
+    g.addColorStop(0.45, d.bot);
+    g.addColorStop(1, '#0e0614');
+    ctx.fillStyle = g;
     ctx.fill();
+
+    // Sunlit ridge crest highlight
+    ctx.beginPath();
+    ctx.moveTo(-40, d.yL);
+    ctx.bezierCurveTo(d.cp1x, d.cp1y, d.cp2x, d.cp2y, W + 40, d.yR);
+    ctx.strokeStyle = d.rim;
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.restore();
-
-  // Intense glowing solar disc peeking over the horizon
-  const sunGrad = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 240);
-  sunGrad.addColorStop(0, '#ffffff');
-  sunGrad.addColorStop(0.55, '#fef08a');
-  sunGrad.addColorStop(0.88, '#fb923c');
-  sunGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
-  ctx.fillStyle = sunGrad;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 240, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Curved planetary / eclipse horizon silhouette with warm reflected bounce
-  const planetR = 1480;
-  const planetCY = H * 0.695 + planetR;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(W / 2, planetCY, planetR, Math.PI * 1.15, Math.PI * 1.85);
-  ctx.lineTo(W + 100, H + 100);
-  ctx.lineTo(-100, H + 100);
-  ctx.closePath();
-  const groundGrad = ctx.createLinearGradient(0, H * 0.69, 0, H);
-  groundGrad.addColorStop(0, '#3d1624');
-  groundGrad.addColorStop(0.32, '#1f0c18');
-  groundGrad.addColorStop(1, '#100712');
-  ctx.fillStyle = groundGrad;
-  ctx.fill();
-
-  // Razor-crisp blazing atmospheric rim arc along the planetary limb
-  ctx.beginPath();
-  ctx.arc(W / 2, planetCY, planetR, Math.PI * 1.3, Math.PI * 1.7);
-  const limbGrad = ctx.createLinearGradient(W * 0.08, 0, W * 0.92, 0);
-  limbGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
-  limbGrad.addColorStop(0.28, '#fb923c');
-  limbGrad.addColorStop(0.5, '#ffffff');
-  limbGrad.addColorStop(0.72, hexAlpha(accentLight, 0.95));
-  limbGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
-  ctx.strokeStyle = limbGrad;
-  ctx.lineWidth = 10;
-  ctx.shadowColor = '#fbbf24';
-  ctx.shadowBlur = 32;
-  ctx.stroke();
-  ctx.restore();
 }
 
 function drawObsidianRingsWallpaper(
@@ -1621,10 +1877,10 @@ export function createSocDieTexture(
   roundRect(ctx, diePad, diePad, dieS, dieS, 16);
   ctx.clip();
 
-  if (socId === 'a18-class') {
-    // Iconic Apple A18 Pro bright iridescent keynote style: luminous cyan->violet->magenta->coral glow!
+  if (socId === 'a20-pro') {
+    // Iconic Apple A20 Pro (2nm) bright iridescent keynote style: luminous cyan->violet->magenta->gold glow!
     const bg = ctx.createLinearGradient(diePad, diePad, diePad + dieS, diePad + dieS);
-    bg.addColorStop(0, '#0ea5e9');
+    bg.addColorStop(0, '#06b6d4');
     bg.addColorStop(0.32, '#6366f1');
     bg.addColorStop(0.68, '#d946ef');
     bg.addColorStop(1, '#fb923c');
@@ -1636,7 +1892,7 @@ export function createSocDieTexture(
     const innerS = dieS - 48;
     const coreGrad = ctx.createLinearGradient(innerPad, innerPad, innerPad + innerS, innerPad + innerS);
     coreGrad.addColorStop(0, '#1e1b4b');
-    coreGrad.addColorStop(0.5, '#13112c');
+    coreGrad.addColorStop(0.5, '#11102a');
     coreGrad.addColorStop(1, '#2a1238');
     ctx.fillStyle = coreGrad;
     roundRect(ctx, innerPad, innerPad, innerS, innerS, 14);
@@ -1645,9 +1901,36 @@ export function createSocDieTexture(
     // Luminous diagonal Apple sheen bloom across center
     ctx.globalCompositeOperation = 'screen';
     const sheen = ctx.createRadialGradient(S * 0.34, S * 0.32, 10, S * 0.5, S * 0.5, dieS * 0.72);
-    sheen.addColorStop(0, 'rgba(125, 211, 252, 0.75)');
-    sheen.addColorStop(0.45, 'rgba(232, 121, 249, 0.42)');
+    sheen.addColorStop(0, 'rgba(125, 211, 252, 0.78)');
+    sheen.addColorStop(0.45, 'rgba(232, 121, 249, 0.44)');
     sheen.addColorStop(0.78, 'rgba(251, 146, 60, 0.30)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(diePad, diePad, dieS, dieS);
+    ctx.globalCompositeOperation = 'source-over';
+  } else if (socId === 'a19') {
+    // Sleek Apple A19 (3nm) keynote style: crisp sapphire-cobalt->indigo->violet luminous border & brushed dark core
+    const bg = ctx.createLinearGradient(diePad, diePad, diePad + dieS, diePad + dieS);
+    bg.addColorStop(0, '#38bdf8');
+    bg.addColorStop(0.48, '#6366f1');
+    bg.addColorStop(1, '#a855f7');
+    ctx.fillStyle = bg;
+    ctx.fillRect(diePad, diePad, dieS, dieS);
+
+    const innerPad = diePad + 22;
+    const innerS = dieS - 44;
+    const coreGrad = ctx.createLinearGradient(innerPad, innerPad, innerPad + innerS, innerPad + innerS);
+    coreGrad.addColorStop(0, '#0f1d3a');
+    coreGrad.addColorStop(0.5, '#11182f');
+    coreGrad.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = coreGrad;
+    roundRect(ctx, innerPad, innerPad, innerS, innerS, 14);
+    ctx.fill();
+
+    ctx.globalCompositeOperation = 'screen';
+    const sheen = ctx.createRadialGradient(S * 0.36, S * 0.30, 10, S * 0.5, S * 0.5, dieS * 0.68);
+    sheen.addColorStop(0, 'rgba(186, 230, 253, 0.72)');
+    sheen.addColorStop(0.5, 'rgba(129, 140, 248, 0.38)');
     sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = sheen;
     ctx.fillRect(diePad, diePad, dieS, dieS);
@@ -1724,17 +2007,25 @@ export function createSocDieTexture(
   ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
   ctx.shadowBlur = 16;
 
-  if (socId === 'a18-class') {
+  if (socId === 'a20-pro') {
     const txtGrad = ctx.createLinearGradient(S * 0.25, 165, S * 0.75, 290);
-    txtGrad.addColorStop(0, '#e0f2fe');
+    txtGrad.addColorStop(0, '#cffafe');
     txtGrad.addColorStop(0.45, '#ffffff');
     txtGrad.addColorStop(0.75, '#f5d0fe');
     txtGrad.addColorStop(1, '#fed7aa');
     ctx.fillStyle = txtGrad;
     ctx.font = '800 112px "Space Grotesk", sans-serif';
-    ctx.fillText('A18', S / 2, 252);
+    ctx.fillText('A20', S / 2, 252);
     ctx.font = '700 52px "Space Grotesk", sans-serif';
     ctx.fillText('PRO', S / 2, 312);
+  } else if (socId === 'a19') {
+    const txtGrad = ctx.createLinearGradient(S * 0.25, 170, S * 0.75, 300);
+    txtGrad.addColorStop(0, '#e0f2fe');
+    txtGrad.addColorStop(0.5, '#ffffff');
+    txtGrad.addColorStop(1, '#ddd6fe');
+    ctx.fillStyle = txtGrad;
+    ctx.font = '800 124px "Space Grotesk", sans-serif';
+    ctx.fillText('A19', S / 2, 276);
   } else if (socId === 'sd-8-elite') {
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 32px "Space Grotesk", sans-serif';

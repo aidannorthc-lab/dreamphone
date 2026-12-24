@@ -896,11 +896,13 @@ export function findClosestRealPhones(
   const userHasTele = tele.widthMm > 0;
   const userHasPeriscope = tele.isPeriscope;
   const userHasFaceId = config.frontCameraCutout === 'dynamic-pill';
-  const userHasAppleChip = config.socId === 'a18-class';
+  const userHasAppleChip = config.socId === 'a20-pro' || config.socId === 'a19';
+  const userHasAppleProChip = config.socId === 'a20-pro';
   const userHasTensor = config.socId === 'tensor-g4';
   const userHasGlyph = config.glyphStyle !== 'none';
   const userHasTransparent = config.backMaterialId === 'transparent-glass';
-  const userHasVisor = config.cameraLayout === 'full-visor';
+  const userHasVisor = config.cameraLayout === 'pill-visor';
+  const userHasRearScreen = config.cameraLayout === 'rear-screen';
   const userHasCircularCam = config.cameraLayout === 'circular-deco';
   const userHasQuadCam =
     config.ultrawideId !== 'uw-none' &&
@@ -967,8 +969,8 @@ export function findClosestRealPhones(
     }
 
     if (userHasAppleChip && isApple) {
-      rawPercent += 14;
-      signatureAligns.push('Apple-class silicon');
+      rawPercent += userHasAppleProChip ? 14 : 7;
+      signatureAligns.push(userHasAppleProChip ? '2nm A20 Pro silicon' : '3nm A19 silicon');
     }
 
     if (userHasTensor && isPixel) {
@@ -978,7 +980,12 @@ export function findClosestRealPhones(
 
     if (userHasVisor && isPixel) {
       rawPercent += 12;
-      signatureAligns.push('Full-width camera visor');
+      signatureAligns.push('Pixel-style camera visor');
+    }
+
+    if (userHasRearScreen && phone.brand === 'Xiaomi') {
+      rawPercent += 14;
+      signatureAligns.push('Rear secondary camera display');
     }
 
     if (config.hasTempSensor && (phone.id === 'pixel-10-pro' || phone.id === 'pixel-10-pro-xl')) {

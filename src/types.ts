@@ -25,7 +25,8 @@ export type FrontCameraCutout = 'punch-hole' | 'dynamic-pill' | 'under-display';
 export type CameraLayoutStyle =
   | 'corner-matrix'
   | 'vertical-pill'
-  | 'full-visor'
+  | 'pill-visor'
+  | 'rear-screen'
   | 'circular-deco'
   | 'frameless-rings';
 export type CameraIslandFinish = 'all-glass' | 'match-rail' | 'match-back';
@@ -429,6 +430,13 @@ export interface ComputedPhone {
     laserAfPos: { x: number; y: number } | null;
     tempSensorPos: { x: number; y: number } | null;
     micPos: { x: number; y: number };
+    rearScreenBox?: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      cornerRadiusMm: number;
+    } | null;
   };
 
   // Engineering metrics

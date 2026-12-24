@@ -18,7 +18,6 @@ import {
   Ruler,
   ScanFace,
   Sliders,
-  Sparkles,
   Thermometer,
   Wrench,
   Zap,
@@ -32,6 +31,7 @@ import {
   DISPLAY_PANELS,
   DISPLAY_SIZES,
   EXTRA_CAMERAS,
+  FACE_ID_BOM_COST,
   FRAMES,
   GLYPH_COLORS,
   GLYPH_STYLES,
@@ -39,6 +39,7 @@ import {
   MAGSAFE_RING_SPEC,
   MAIN_CAMERAS,
   MEMORY_OPTIONS,
+  REAR_SCREEN_SPEC,
   SOCS,
   SOC_VISUAL_STYLES,
   SPEAKER_OPTIONS,
@@ -48,6 +49,8 @@ import {
   WALLPAPERS,
   WIRELESS_CHARGING,
   findById,
+  getScaledFrameBomCost,
+  getScaledFrameWeightG,
 } from '../data/components';
 import {
   CameraIslandFinish,
@@ -74,42 +77,134 @@ const SANDBOX_TABS: {
   id: ConfigTab;
   shortLabel: string;
   title: string;
+  subtitle: string;
   icon: React.ReactNode;
 }[] = [
-  { id: 'size', shortLabel: 'Size', title: 'Size, Shape & Rails', icon: <Ruler className="h-3.5 w-3.5" /> },
-  { id: 'cameras', shortLabel: 'Cameras', title: 'Camera Optics & Layout', icon: <Camera className="h-3.5 w-3.5" /> },
-  { id: 'chipset', shortLabel: 'Chipset', title: 'Silicon, Memory & Cooling', icon: <Cpu className="h-3.5 w-3.5" /> },
-  { id: 'battery', shortLabel: 'Battery', title: 'Battery & Wireless Power', icon: <BatteryCharging className="h-3.5 w-3.5" /> },
-  { id: 'display', shortLabel: 'Screen', title: 'Screen, Cutout & Unlock', icon: <Monitor className="h-3.5 w-3.5" /> },
-  { id: 'materials', shortLabel: 'Style', title: 'Rear Finish, Color & Glyphs', icon: <Palette className="h-3.5 w-3.5" /> },
-  { id: 'extras', shortLabel: 'Extras', title: 'Niche Hardware & I/O', icon: <Sliders className="h-3.5 w-3.5" /> },
+  {
+    id: 'size',
+    shortLabel: 'Size',
+    title: 'Size, Shape & Rails',
+    subtitle: 'Choose footprint, rail metal, edge contour, and corner curve.',
+    icon: <Ruler className="h-3.5 w-3.5" />,
+  },
+  {
+    id: 'cameras',
+    shortLabel: 'Cameras',
+    title: 'Camera Optics & Layout',
+    subtitle: 'Configure island style, lenses, and auxiliary optical sensors.',
+    icon: <Camera className="h-3.5 w-3.5" />,
+  },
+  {
+    id: 'chipset',
+    shortLabel: 'Chipset',
+    title: 'Silicon, RAM & Cooling',
+    subtitle: 'Pair processor, memory tier, and thermal cooling plate.',
+    icon: <Cpu className="h-3.5 w-3.5" />,
+  },
+  {
+    id: 'battery',
+    shortLabel: 'Battery',
+    title: 'Battery & Wireless Power',
+    subtitle: 'Balance target capacity, chemistry, Qi coils, and MagSafe.',
+    icon: <BatteryCharging className="h-3.5 w-3.5" />,
+  },
+  {
+    id: 'display',
+    shortLabel: 'Screen',
+    title: 'Screen, Cutout & Unlock',
+    subtitle: 'Pick display panel, front cutout, biometrics, and lock screen.',
+    icon: <Monitor className="h-3.5 w-3.5" />,
+  },
+  {
+    id: 'materials',
+    shortLabel: 'Style',
+    title: 'Finish, Color & Glyphs',
+    subtitle: 'Tune rear panel material, custom two-tone colors, and LEDs.',
+    icon: <Palette className="h-3.5 w-3.5" />,
+  },
+  {
+    id: 'extras',
+    shortLabel: 'Extras',
+    title: 'Haptics, Audio & I/O',
+    subtitle: 'Customize haptic motor, speakers, USB-C speed, and ports.',
+    icon: <Sliders className="h-3.5 w-3.5" />,
+  },
 ];
 
 const EDGE_PROFILES: { id: EdgeProfile; label: string; sub: string }[] = [
-  { id: 'flat', label: 'Flat Slab', sub: 'Crisp sharp rails' },
-  { id: 'chamfered', label: 'Chamfered', sub: '45° diamond cut' },
-  { id: 'contoured', label: 'Contoured', sub: 'Soft curved grip' },
+  { id: 'flat', label: 'Flat Slab', sub: 'Sharp rails' },
+  { id: 'chamfered', label: 'Chamfered', sub: '45° cut' },
+  { id: 'contoured', label: 'Contoured', sub: 'Soft grip' },
 ];
 
 const CUTOUT_OPTIONS: { id: FrontCameraCutout; label: string; sub: string }[] = [
-  { id: 'punch-hole', label: 'Punch-Hole', sub: 'Compact dot' },
-  { id: 'dynamic-pill', label: 'Dynamic Pill', sub: '3D Face ID' },
-  { id: 'under-display', label: 'Under-Display', sub: 'Seamless glass' },
+  { id: 'punch-hole', label: 'Punch-Hole', sub: '$0 · Dot' },
+  { id: 'dynamic-pill', label: 'Dynamic Pill', sub: `+$${FACE_ID_BOM_COST} · Face ID` },
+  { id: 'under-display', label: 'Under-Glass', sub: '+$16 · Hidden' },
 ];
 
-const CAMERA_LAYOUTS: { id: CameraLayoutStyle; label: string; sub: string }[] = [
-  { id: 'corner-matrix', label: 'Corner Matrix', sub: 'Square island' },
-  { id: 'vertical-pill', label: 'Vertical Pill', sub: 'Slim strip' },
-  { id: 'full-visor', label: 'Full Visor', sub: 'Left-aligned bar' },
-  { id: 'circular-deco', label: 'Circular Ring', sub: 'Center deco' },
-  { id: 'frameless-rings', label: 'Frameless', sub: 'Floating rings' },
+const CAMERA_LAYOUTS: { id: CameraLayoutStyle; label: string; costBadge?: string }[] = [
+  { id: 'corner-matrix', label: 'Corner Matrix' },
+  { id: 'vertical-pill', label: 'Vertical' },
+  { id: 'pill-visor', label: 'Pill Visor' },
+  { id: 'rear-screen', label: 'Rear Screen', costBadge: `+$${REAR_SCREEN_SPEC.bomCost}` },
+  { id: 'circular-deco', label: 'Circular' },
+  { id: 'frameless-rings', label: 'Frameless' },
 ];
 
-const CAMERA_ISLAND_FINISHES: { id: CameraIslandFinish; label: string; sub: string }[] = [
-  { id: 'all-glass', label: 'All Glass', sub: 'Obsidian visor' },
-  { id: 'match-rail', label: 'Match Rail', sub: 'Brushed metal' },
-  { id: 'match-back', label: 'Match Back', sub: 'Blended shell' },
+const CAMERA_ISLAND_FINISHES: { id: CameraIslandFinish; label: string }[] = [
+  { id: 'all-glass', label: 'All Glass' },
+  { id: 'match-rail', label: 'Match Rail' },
+  { id: 'match-back', label: 'Match Back' },
 ];
+
+const MAIN_CAM_LABELS: Record<string, string> = {
+  imx882: 'Sony IMX882',
+  lyt700: 'Sony LYT-700C',
+  'hp2-200': 'Samsung HP2',
+  'lyt900-1in': 'Sony LYT-900 1"',
+};
+
+const UW_CAM_LABELS: Record<string, string> = {
+  'uw-none': 'None',
+  'uw-12mp': '12MP Ultrawide',
+  'uw-48mp': '48MP Macro UW',
+  'uw-imx858': 'Sony IMX858',
+};
+
+const TELE_CAM_LABELS: Record<string, string> = {
+  'tele-none': 'None',
+  'tele-3x': '3x Optical Tele',
+  'tele-5x-peri': '5x Periscope',
+  'tele-200mp-peri': '200MP Periscope',
+};
+
+const EXTRA_CAM_LABELS: Record<string, string> = {
+  'extra-none': 'None',
+  'extra-2mp-macro': '2MP Macro',
+  'extra-2mp-depth': '2MP Depth',
+  'extra-2x-portrait': '2x Portrait',
+  'extra-3x-tele': '3x Optical Tele',
+  'extra-10x-peri': '10x Super-Tele',
+};
+
+const PANEL_HIGHLIGHTS: Record<string, string> = {
+  'ips-60': 'Backlight chin · No ultrasonic FP',
+  'oled-120': 'Thin midrange contrast balance',
+  'ltpo-m13': '1Hz LTPO power saver · slim bezels',
+  'ltpo-m14': 'Dual-stack tandem · uniform borders',
+  'ltpo-m15-micro': '0.72mm borderless LIPO · 4500 nits',
+};
+
+const SOC_SHORT: Record<string, string> = {
+  'sd-6g3': 'SD 6 Gen 3',
+  'sd-7pg3': 'SD 7+ Gen 3',
+  'tensor-g4': 'Tensor G4',
+  'dimensity-9400': 'MTK D9400',
+  'sd-8-elite': 'SD 8 Elite',
+  a19: 'A19',
+  'a20-pro': 'A20 Pro',
+};
 
 export const PRESET_BUILDS: {
   id: string;
@@ -264,14 +359,14 @@ export const PRESET_BUILDS: {
       frontCameraCutout: 'dynamic-pill',
       frameId: 'titanium-g5',
       backMaterialId: 'matte-glass',
-      colorwayId: 'ceramic-white',
+      colorwayId: 'sky-blue',
       wallpaperId: 'aurora-mesh',
       customBackHex: null,
       customFrameHex: null,
-      socId: 'a18-class',
+      socId: 'a20-pro',
       memoryId: '12-256',
       coolingId: 'cooling-none',
-      cameraLayout: 'full-visor',
+      cameraLayout: 'pill-visor',
       cameraIslandFinish: 'all-glass',
       uniformLensRings: false,
       mainCameraId: 'lyt700',
@@ -384,30 +479,73 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
   };
 
   const currentTabMeta = SANDBOX_TABS.find((t) => t.id === activeTab) ?? SANDBOX_TABS[0];
+  const activeSize = findById(DISPLAY_SIZES, config.displaySizeId);
   const activeSoc = findById(SOCS, config.socId);
   const activeCooling = findById(COOLING_OPTIONS, config.coolingId);
   const activePanel = findById(DISPLAY_PANELS, config.displayPanelId);
+  const activeMainCam = findById(MAIN_CAMERAS, config.mainCameraId);
+  const activeBackMat = findById(BACK_MATERIALS, config.backMaterialId);
   const activeColorway = findById(COLORWAYS, config.colorwayId);
+  const cameraFitConflict = computed.warnings.find((w) => w.id === 'camera-layout-conflict');
   const hasCustomColor = Boolean(config.customBackHex || config.customFrameHex);
   const currentBackHex = config.customBackHex ?? activeColorway.backHex;
   const currentFrameHex = config.customFrameHex ?? activeColorway.frameHex;
   const hasFaceId = config.frontCameraCutout === 'dynamic-pill';
   const missingBiometricUnlock = !hasFaceId && !config.hasUltrasonicFp;
 
+  const thermalTone: 'good' | 'warn' | 'bad' =
+    computed.thermalHeadroomPct >= 80
+      ? 'good'
+      : computed.thermalHeadroomPct >= 65
+        ? 'warn'
+        : 'bad';
+
   return (
-    <aside className="flex h-full w-full flex-col border-r border-slate-200/90 bg-white/96 dark:border-slate-800 dark:bg-[#10161e]">
-      {/* === HEADER + BLUEPRINTS MENU + UNIFIED 7-TAB SELECTOR === */}
-      <div className="border-b border-slate-200/90 px-3.5 pt-2.5 pb-3 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
-            <span className="font-mono-tech text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Sandbox Components
+    <aside className="flex h-full w-full flex-col border-r border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0e141c]">
+      {/* === COMPACT UNIFIED 7-TAB HEADER + DESCRIPTION + PRESETS === */}
+      <div className="border-b border-slate-200/90 bg-white px-3.5 pt-2.5 pb-2.5 dark:border-slate-800 dark:bg-[#10161e]">
+        <div className="grid grid-cols-7 gap-1">
+          {SANDBOX_TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onTabChange(t.id)}
+                title={t.title}
+                className="group flex flex-col items-center gap-1 text-center"
+              >
+                <div
+                  className={`h-1.5 w-full rounded-full transition-all ${
+                    active
+                      ? 'bg-[#0f62fe] dark:bg-sky-400'
+                      : 'bg-slate-200 group-hover:bg-slate-300 dark:bg-slate-800 dark:group-hover:bg-slate-600'
+                  }`}
+                />
+                <span
+                  className={`font-mono-tech text-[9px] leading-none transition-colors ${
+                    active
+                      ? 'font-bold text-[#0f62fe] dark:text-sky-400'
+                      : 'text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-200'
+                  }`}
+                >
+                  {t.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Merged Title + Presets Row */}
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 text-slate-900 dark:text-white">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#0f62fe]/10 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
+              {currentTabMeta.icon}
             </span>
+            <h2 className="truncate text-sm font-bold tracking-tight">{currentTabMeta.title}</h2>
           </div>
 
-          {/* Starter Blueprints Dropdown */}
-          <div ref={presetRef} className="relative">
+          <div ref={presetRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -418,7 +556,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono-tech text-[10px] font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-white hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Wrench className="h-3 w-3" />
-              <span>Blueprints</span>
+              <span>Presets</span>
               <ChevronDown
                 className={`h-3 w-3 transition-transform duration-150 ${
                   presetMenuOpen ? 'rotate-180' : ''
@@ -454,50 +592,13 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
           </div>
         </div>
 
-        {/* Unified 7-Category Selectable Header Strip (Matches Guided Build!) */}
-        <div className="mt-2.5 grid grid-cols-7 gap-1">
-          {SANDBOX_TABS.map((t) => {
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onTabChange(t.id)}
-                title={t.title}
-                className="group flex flex-col items-center gap-1 text-center"
-              >
-                <div
-                  className={`h-1.5 w-full rounded-full transition-all ${
-                    active
-                      ? 'bg-[#0f62fe] dark:bg-sky-400'
-                      : 'bg-slate-200 group-hover:bg-slate-300 dark:bg-slate-800 dark:group-hover:bg-slate-600'
-                  }`}
-                />
-                <span
-                  className={`font-mono-tech text-[9px] leading-none transition-colors ${
-                    active
-                      ? 'font-bold text-[#0f62fe] dark:text-sky-400'
-                      : 'text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-200'
-                  }`}
-                >
-                  {t.shortLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Active Category Heading */}
-        <div className="mt-2.5 flex items-center gap-2 text-slate-900 dark:text-white">
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0f62fe]/10 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
-            {currentTabMeta.icon}
-          </span>
-          <h2 className="text-sm font-bold tracking-tight">{currentTabMeta.title}</h2>
-        </div>
+        <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+          {currentTabMeta.subtitle}
+        </p>
       </div>
 
-      {/* === SCROLLABLE COMPACT VISUAL OPTIONS BODY === */}
-      <div ref={scrollBodyRef} className="thin-scroll flex-1 space-y-4 overflow-y-auto p-3.5">
+      {/* === SCROLLABLE BREATHABLE HIGH-DENSITY OPTIONS BODY === */}
+      <div ref={scrollBodyRef} className="thin-scroll flex-1 space-y-4 overflow-y-auto p-3">
         {/* 1. SIZE, SHAPE & RAILS */}
         {activeTab === 'size' && (
           <>
@@ -512,20 +613,23 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ displaySizeId: sz.id }, 'metal')}
                       className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26] dark:hover:border-slate-700'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-1">
                         <span className="text-xs font-bold text-slate-900 dark:text-white">
                           {sz.label}
                         </span>
                         {selected && (
-                          <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[#0f62fe] dark:text-sky-400" />
                         )}
                       </div>
                       <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
                         {sz.activeWidthMm.toFixed(0)}×{sz.activeHeightMm.toFixed(0)}mm · {sz.aspectLabel}
+                      </div>
+                      <div className="mt-0.5 line-clamp-2 text-[9.5px] leading-snug text-slate-500 dark:text-slate-400">
+                        {sz.tagline}
                       </div>
                     </button>
                   );
@@ -533,10 +637,12 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               </div>
             </SectionGroup>
 
-            <SectionGroup label="Side Rail Material">
+            <SectionGroup label="Side Rail Material" rightText={`Scaled for ${activeSize.inches}"`}>
               <div className="grid grid-cols-3 gap-1.5">
                 {FRAMES.map((fr) => {
                   const selected = config.frameId === fr.id;
+                  const scaledCost = getScaledFrameBomCost(fr, activeSize);
+                  const scaledWeight = getScaledFrameWeightG(fr, activeSize);
                   return (
                     <button
                       key={fr.id}
@@ -544,18 +650,18 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ frameId: fr.id }, 'metal')}
                       className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                      <div className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
                         {fr.shortName}
                       </div>
-                      <div className="mt-0.5 font-mono-tech text-[10px] font-semibold text-[#0f62fe] dark:text-sky-400">
-                        ${fr.bomCost}
+                      <div className="mt-0.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                        ${scaledCost}
                       </div>
                       <div className="font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
-                        {fr.weightG}g · {fr.wallMm}mm
+                        {scaledWeight}g · {fr.wallMm}mm
                       </div>
                     </button>
                   );
@@ -574,14 +680,14 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ edgeProfile: ep.id }, 'metal')}
                       className={`rounded-xl border px-2 py-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="text-[11.5px] font-bold text-slate-900 dark:text-white">
+                      <div className="text-[11px] font-bold text-slate-900 dark:text-white">
                         {ep.label}
                       </div>
-                      <div className="mt-0.5 text-[9.5px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400">
                         {ep.sub}
                       </div>
                     </button>
@@ -594,7 +700,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               label="Corner Rounding"
               rightText={`R${config.cornerRadiusMm.toFixed(1)} mm`}
             >
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
                 <input
                   type="range"
                   min={3}
@@ -617,11 +723,43 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
           </>
         )}
 
-        {/* 2. CAMERAS (LAYOUT AT TOP + 4TH OPTIONAL EXTRA CAMERA!) */}
+        {/* 2. CAMERAS */}
         {activeTab === 'cameras' && (
           <>
+            {cameraFitConflict && (
+              <div className="rounded-xl border border-rose-400/70 bg-rose-50 p-2.5 text-[10.5px] text-rose-900 dark:border-rose-500/45 dark:bg-rose-500/12 dark:text-rose-200">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold">{cameraFitConflict.title}</div>
+                    <p className="mt-0.5 leading-snug opacity-90">{cameraFitConflict.detail}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {(
+                        [
+                          { id: 'corner-matrix', label: 'Corner Matrix' },
+                          { id: 'circular-deco', label: 'Circular' },
+                          { id: 'rear-screen', label: 'Rear Screen' },
+                        ] as const
+                      )
+                        .filter((opt) => opt.id !== config.cameraLayout)
+                        .map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateWithSound({ cameraLayout: opt.id }, 'optics')}
+                            className="rounded-md bg-rose-600 px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold text-white transition hover:bg-rose-700 dark:bg-rose-500 dark:text-slate-950"
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <SectionGroup label="Camera Island Layout">
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {CAMERA_LAYOUTS.map((ly) => {
                   const selected = config.cameraLayout === ly.id;
                   return (
@@ -629,26 +767,27 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={ly.id}
                       type="button"
                       onClick={() => updateWithSound({ cameraLayout: ly.id }, 'optics')}
-                      className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                      className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-[10.5px] font-bold leading-tight transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.08] text-[#0f62fe] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/18 dark:text-sky-300'
+                          : 'border-slate-200/90 bg-white text-slate-800 shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26] dark:text-slate-100'
                       }`}
                     >
-                      <div className="text-[11.5px] font-bold text-slate-900 dark:text-white">
-                        {ly.label}
-                      </div>
-                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400">
-                        {ly.sub}
-                      </div>
+                      <span>{ly.label}</span>
+                      {ly.costBadge && (
+                        <span className="font-mono-tech text-[8.5px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          {ly.costBadge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
+
               <div className="mt-2">
                 <QuickToggleRow
                   label="Standardize Lens Ring Sizes"
-                  sub="Uniform outer CNC bezels — keeps real inner optics"
+                  sub="Uniform outer bezels — keeps real inner optics"
                   checked={config.uniformLensRings}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
@@ -660,9 +799,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
 
             <SectionGroup
               label="Camera Island Finish"
-              rightText={
-                config.cameraLayout === 'frameless-rings' ? 'Plateau Layouts Only' : undefined
-              }
+              rightText={config.cameraLayout === 'frameless-rings' ? 'Plateau Only' : undefined}
             >
               <div className="grid grid-cols-3 gap-1.5">
                 {CAMERA_ISLAND_FINISHES.map((fin) => {
@@ -677,26 +814,24 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           fin.id === 'match-rail' ? 'metal' : 'glass'
                         )
                       }
-                      className={`rounded-xl border px-2 py-2 text-left transition ${
+                      className={`rounded-xl border px-2 py-2 text-center text-[11px] font-bold transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.08] text-[#0f62fe] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/18 dark:text-sky-300'
+                          : 'border-slate-200/90 bg-white text-slate-800 shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26] dark:text-slate-100'
                       }`}
                     >
-                      <div className="text-[11px] font-bold text-slate-900 dark:text-white">
-                        {fin.label}
-                      </div>
-                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400">
-                        {fin.sub}
-                      </div>
+                      {fin.label}
                     </button>
                   );
                 })}
               </div>
             </SectionGroup>
 
-            <SectionGroup label="Main Camera Sensor">
-              <div className="space-y-1.5">
+            <SectionGroup
+              label="Main Camera Sensor"
+              rightText={`Z ${activeMainCam.zHeightMm}mm`}
+            >
+              <div className="grid grid-cols-2 gap-1.5">
                 {MAIN_CAMERAS.map((cam) => {
                   const selected = config.mainCameraId === cam.id;
                   return (
@@ -704,22 +839,25 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={cam.id}
                       type="button"
                       onClick={() => updateWithSound({ mainCameraId: cam.id }, 'optics')}
-                      className={`w-full rounded-xl border p-2 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                          {cam.name}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                          {MAIN_CAM_LABELS[cam.id] ?? cam.name}
                         </span>
-                        <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
+                        <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
                           ${cam.bomCost}
                         </span>
                       </div>
-                      <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                        {cam.sensorSize} · Z {cam.zHeightMm}mm · {cam.weightG}g
+                      <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {cam.sensorSize}
+                      </div>
+                      <div className="truncate font-mono-tech text-[9px] text-slate-400 dark:text-slate-500">
+                        Z {cam.zHeightMm}mm · {cam.weightG}g
                       </div>
                     </button>
                   );
@@ -728,7 +866,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
             </SectionGroup>
 
             <SectionGroup label="Ultrawide Lens">
-              <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {ULTRAWIDE_CAMERAS.map((uw) => {
                   const selected = config.ultrawideId === uw.id;
                   return (
@@ -736,23 +874,23 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={uw.id}
                       type="button"
                       onClick={() => updateWithSound({ ultrawideId: uw.id }, 'optics')}
-                      className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-2 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                          {uw.name}
-                        </div>
-                        <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                          {uw.sensorSize}
-                        </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                          {UW_CAM_LABELS[uw.id] ?? uw.name}
+                        </span>
+                        <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          {uw.bomCost === 0 ? '$0' : `+$${uw.bomCost}`}
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                        {uw.bomCost === 0 ? '$0' : `+$${uw.bomCost}`}
-                      </span>
+                      <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {uw.sensorSize === '—' ? 'Saves space' : uw.sensorSize}
+                      </div>
                     </button>
                   );
                 })}
@@ -760,7 +898,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
             </SectionGroup>
 
             <SectionGroup label="Telephoto / Periscope">
-              <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {TELEPHOTO_CAMERAS.map((tele) => {
                   const selected = config.telephotoId === tele.id;
                   return (
@@ -768,31 +906,33 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={tele.id}
                       type="button"
                       onClick={() => updateWithSound({ telephotoId: tele.id }, 'optics')}
-                      className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-2 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                          {tele.name}
-                        </div>
-                        <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                          {tele.zoomLabel}
-                        </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                          {TELE_CAM_LABELS[tele.id] ?? tele.name}
+                        </span>
+                        <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          {tele.bomCost === 0 ? '$0' : `+$${tele.bomCost}`}
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                        {tele.bomCost === 0 ? '$0' : `+$${tele.bomCost}`}
-                      </span>
+                      <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {tele.bomCost === 0
+                          ? 'Digital crop'
+                          : `${tele.zoomLabel} · ${tele.isPeriscope ? 'Folded' : 'Direct'} · Z ${tele.zHeightMm}mm`}
+                      </div>
                     </button>
                   );
                 })}
               </div>
             </SectionGroup>
 
-            <SectionGroup label="4th Optional Extra Camera" rightText="Macro / Depth / Zoom">
-              <div className="space-y-1.5">
+            <SectionGroup label="4th Optional Extra Camera">
+              <div className="grid grid-cols-2 gap-1.5">
                 {EXTRA_CAMERAS.map((ex) => {
                   const selected = config.extraCameraId === ex.id;
                   return (
@@ -800,28 +940,28 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={ex.id}
                       type="button"
                       onClick={() => updateWithSound({ extraCameraId: ex.id }, 'optics')}
-                      className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-2 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                          {ex.name}
-                        </div>
-                        <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                          {ex.roleLabel}
-                          {ex.score === 0 && ex.bomCost > 0
-                            ? ' · +0 Optics'
-                            : ex.score > 0
-                              ? ` · +${ex.score} Optics`
-                              : ''}
-                        </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                          {EXTRA_CAM_LABELS[ex.id] ?? ex.name}
+                        </span>
+                        <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          {ex.bomCost === 0 ? '$0' : `+$${ex.bomCost}`}
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                        {ex.bomCost === 0 ? '$0' : `+$${ex.bomCost}`}
-                      </span>
+                      <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {ex.roleLabel}
+                        {ex.score === 0 && ex.bomCost > 0
+                          ? ' · +0 Optics'
+                          : ex.score > 0
+                            ? ` · +${ex.score} Optics`
+                            : ''}
+                      </div>
                     </button>
                   );
                 })}
@@ -829,31 +969,31 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
             </SectionGroup>
 
             <SectionGroup label="Auxiliary Optical Sensors">
-              <div className="space-y-1.5">
-                <QuickToggleRow
+              <div className="grid grid-cols-3 gap-1.5">
+                <CompactToggleCard
                   icon={<Radar className="h-3.5 w-3.5 text-indigo-500" />}
-                  label={`${CAMERA_AUX_SENSORS.lidar.name} (+$${CAMERA_AUX_SENSORS.lidar.bomCost})`}
-                  sub="Direct Time-of-Flight depth map & AR lock"
+                  label="LiDAR"
+                  meta={`+$${CAMERA_AUX_SENSORS.lidar.bomCost}`}
                   checked={config.hasLidarScanner}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
                     onUpdateConfig({ hasLidarScanner: checked });
                   }}
                 />
-                <QuickToggleRow
+                <CompactToggleCard
                   icon={<Crosshair className="h-3.5 w-3.5 text-rose-500" />}
-                  label={`${CAMERA_AUX_SENSORS.laserAf.name} (+$${CAMERA_AUX_SENSORS.laserAf.bomCost})`}
-                  sub="Dual-aperture IR low-light focus lock"
+                  label="Laser AF"
+                  meta={`+$${CAMERA_AUX_SENSORS.laserAf.bomCost}`}
                   checked={config.hasLaserAutofocus}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
                     onUpdateConfig({ hasLaserAutofocus: checked });
                   }}
                 />
-                <QuickToggleRow
+                <CompactToggleCard
                   icon={<Thermometer className="h-3.5 w-3.5 text-amber-500" />}
-                  label={`${CAMERA_AUX_SENSORS.tempSensor.name} (+$${CAMERA_AUX_SENSORS.tempSensor.bomCost})`}
-                  sub="Non-contact thermopile IR temperature array"
+                  label="IR Temp"
+                  meta={`+$${CAMERA_AUX_SENSORS.tempSensor.bomCost}`}
                   checked={config.hasTempSensor}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
@@ -865,11 +1005,11 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
           </>
         )}
 
-        {/* 3. CHIPSET, MEMORY & COOLING */}
+        {/* 3. CHIPSET */}
         {activeTab === 'chipset' && (
           <>
             <SectionGroup label="System-on-Chip (SoC)">
-              <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {SOCS.map((soc) => {
                   const selected = config.socId === soc.id;
                   const chipStyle = SOC_VISUAL_STYLES[soc.id] ?? SOC_VISUAL_STYLES['sd-7pg3'];
@@ -878,36 +1018,35 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={soc.id}
                       type="button"
                       onClick={() => updateWithSound({ socId: soc.id }, 'silicon')}
-                      className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition ${
+                      className={`flex items-center gap-1.5 rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <div
-                        className="relative flex h-9 w-9 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-white/30 shadow-xs"
+                        className="relative flex h-8 w-8 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-white/30 shadow-xs"
                         style={{ background: chipStyle.cssGradient }}
                       >
-                        <div className="pointer-events-none absolute inset-[1.5px] rounded-[6px] bg-slate-950/35" />
-                        <span className="relative z-10 font-mono-tech text-[6.5px] font-bold text-white/85">
+                        <div className="pointer-events-none absolute inset-[1.5px] rounded-[5px] bg-slate-950/35" />
+                        <span className="relative z-10 font-mono-tech text-[5.5px] font-bold text-white/85">
                           {chipStyle.badgeTop}
                         </span>
-                        <span className="relative z-10 text-[10px] font-extrabold leading-none text-white">
+                        <span className="relative z-10 text-[9px] font-extrabold leading-none text-white">
                           {chipStyle.badgeMain}
                         </span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                            {soc.name}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
+                            {SOC_SHORT[soc.id] ?? soc.name}
                           </span>
-                          <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          <span className="shrink-0 font-mono-tech text-[9.5px] font-bold text-[#0f62fe] dark:text-sky-400">
                             ${soc.bomCost}
                           </span>
                         </div>
-                        <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                          {soc.processNm} · Score {soc.perfScore} · {soc.tdpW}W
-                          {soc.stackedPcb ? ' · Stacked' : ''}
+                        <div className="mt-0.5 truncate font-mono-tech text-[8.5px] text-slate-500 dark:text-slate-400">
+                          {soc.processNm} · {soc.perfScore}pt · {soc.tdpW}W
                         </div>
                       </div>
                     </button>
@@ -927,19 +1066,19 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ memoryId: mem.id }, 'silicon')}
                       className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11.5px] font-bold text-slate-900 dark:text-white">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                           {mem.label}
                         </span>
                         <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
                           ${mem.bomCost}
                         </span>
                       </div>
-                      <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
+                      <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
                         {mem.spec}
                       </div>
                     </button>
@@ -950,9 +1089,10 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
 
             <SectionGroup
               label="Thermal Cooling"
-              rightText={`${computed.thermalHeadroomPct}% headroom`}
+              rightText={`${computed.thermalHeadroomPct}% (${activeCooling.coolingCapacityW}W / ${activeSoc.tdpW}W)`}
+              rightTone={thermalTone}
             >
-              <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {COOLING_OPTIONS.map((cool) => {
                   const selected = config.coolingId === cool.id;
                   return (
@@ -960,29 +1100,26 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={cool.id}
                       type="button"
                       onClick={() => updateWithSound({ coolingId: cool.id }, 'metal')}
-                      className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-2 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
                           {cool.shortName}
-                        </div>
-                        <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                          {cool.coolingCapacityW}W · +{cool.thicknessMm}mm
-                        </div>
+                        </span>
+                        <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          ${cool.bomCost}
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                        ${cool.bomCost}
-                      </span>
+                      <div className="mt-0.5 font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {cool.coolingCapacityW}W · +{cool.thicknessMm}mm
+                      </div>
                     </button>
                   );
                 })}
-              </div>
-              <div className="mt-1.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                {activeCooling.coolingCapacityW}W cooling vs {activeSoc.tdpW}W SoC TDP
               </div>
             </SectionGroup>
           </>
@@ -995,7 +1132,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               label="Target Battery Capacity"
               rightText={`${config.targetBatteryMah.toLocaleString()} mAh`}
             >
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
                 <div className="mb-1.5 flex items-baseline justify-between">
                   <span className="font-mono-tech text-lg font-extrabold text-[#0f62fe] dark:text-sky-400">
                     {config.targetBatteryMah.toLocaleString()} mAh
@@ -1024,7 +1161,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
             </SectionGroup>
 
             <SectionGroup label="Battery Chemistry">
-              <div className="space-y-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {BATTERY_CHEMISTRIES.map((chem) => {
                   const selected = config.batteryChemistryId === chem.id;
                   return (
@@ -1032,22 +1169,20 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={chem.id}
                       type="button"
                       onClick={() => updateWithSound({ batteryChemistryId: chem.id }, 'battery')}
-                      className={`w-full rounded-xl border p-2.5 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">
-                          {chem.name}
-                        </span>
-                        <span className="font-mono-tech text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          {chem.energyDensityWhL} Wh/L
-                        </span>
+                      <div className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
+                        {chem.shortName}
                       </div>
-                      <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                        {chem.notes}
+                      <div className="mt-0.5 font-mono-tech text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {chem.energyDensityWhL} Wh/L
+                      </div>
+                      <div className="font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        Up to {chem.maxChargeW}W
                       </div>
                     </button>
                   );
@@ -1066,8 +1201,8 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ wirelessChargingId: wOpt.id }, 'battery')}
                       className={`rounded-xl border px-2 py-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <div className="text-[11px] font-bold text-slate-900 dark:text-white">
@@ -1084,7 +1219,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <QuickToggleRow
                   icon={<Magnet className="h-3.5 w-3.5 text-sky-500" />}
                   label={`MagSafe / Qi2 Magnet Ring (+$${MAGSAFE_RING_SPEC.bomCost})`}
-                  sub={`N52 alignment ring (+${MAGSAFE_RING_SPEC.thicknessMm}mm · +${MAGSAFE_RING_SPEC.weightG}g)`}
+                  sub={`N52 ring · +${MAGSAFE_RING_SPEC.thicknessMm}mm · +${MAGSAFE_RING_SPEC.weightG}g`}
                   checked={config.hasMagSafe}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('battery');
@@ -1096,11 +1231,14 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
           </>
         )}
 
-        {/* 5. SCREEN, CUTOUT & UNLOCK */}
+        {/* 5. SCREEN, CUTOUT & UNLOCK (COMPACT LIKE SIZE!) */}
         {activeTab === 'display' && (
           <>
-            <SectionGroup label="Display Panel Technology">
-              <div className="space-y-1.5">
+            <SectionGroup
+              label="Display Panel Technology"
+              rightText={`${activePanel.type} · ${activePanel.brightnessNits} nit`}
+            >
+              <div className="grid grid-cols-2 gap-1.5">
                 {DISPLAY_PANELS.map((panel) => {
                   const selected = config.displayPanelId === panel.id;
                   return (
@@ -1108,22 +1246,28 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={panel.id}
                       type="button"
                       onClick={() => updateWithSound({ displayPanelId: panel.id }, 'glass')}
-                      className={`w-full rounded-xl border p-2 text-left transition ${
+                      className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
                           {panel.shortName}
                         </span>
-                        <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#0f62fe] dark:text-sky-400">
+                        <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
                           ${panel.bomCost}
                         </span>
                       </div>
-                      <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                        {panel.refreshRate} · {panel.brightnessNits} nits · {panel.bezelSideMm}mm bezel
+                      <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {panel.refreshRate} · {panel.brightnessNits} nit · {panel.bezelSideMm}mm
+                      </div>
+                      <div className="truncate font-mono-tech text-[8.5px] text-slate-400 dark:text-slate-500">
+                        {panel.stackMm}mm stack · {panel.weightG}g · {panel.powerW}W
+                      </div>
+                      <div className="mt-0.5 truncate text-[9px] text-slate-500 dark:text-slate-400">
+                        {PANEL_HIGHLIGHTS[panel.id] ?? panel.notes}
                       </div>
                     </button>
                   );
@@ -1140,16 +1284,16 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={c.id}
                       type="button"
                       onClick={() => updateWithSound({ frontCameraCutout: c.id }, 'glass')}
-                      className={`rounded-xl border px-2 py-2 text-left transition ${
+                      className={`rounded-xl border px-2 py-1.5 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="text-[11px] font-bold text-slate-900 dark:text-white">
+                      <div className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
                         {c.label}
                       </div>
-                      <div className="mt-0.5 text-[9.5px] text-slate-500 dark:text-slate-400">
+                      <div className="truncate font-mono-tech text-[8.5px] text-slate-500 dark:text-slate-400">
                         {c.sub}
                       </div>
                     </button>
@@ -1159,7 +1303,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
             </SectionGroup>
 
             <SectionGroup
-              label="Biometric Unlock Method"
+              label="Biometric Unlock"
               rightText={
                 hasFaceId && config.hasUltrasonicFp
                   ? 'Face ID + FP'
@@ -1169,16 +1313,13 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       ? 'Ultrasonic FP'
                       : 'PIN Only'
               }
+              rightTone={missingBiometricUnlock ? 'warn' : undefined}
             >
-              <div className="space-y-1.5">
-                <QuickToggleRow
+              <div className="grid grid-cols-2 gap-1.5">
+                <CompactToggleCard
                   icon={<ScanFace className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
-                  label="3D Face ID (Dynamic Pill)"
-                  sub={
-                    hasFaceId
-                      ? 'Active via Dynamic Pill IR sensor array'
-                      : 'Switches cutout to Dynamic Pill for Face ID'
-                  }
+                  label="3D Face ID"
+                  meta={`+$${FACE_ID_BOM_COST} · Dynamic Pill`}
                   checked={hasFaceId}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('glass');
@@ -1187,37 +1328,28 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                     });
                   }}
                 />
-                <QuickToggleRow
+                <CompactToggleCard
                   icon={<Fingerprint className="h-3.5 w-3.5 text-cyan-500" />}
-                  label="Ultrasonic Fingerprint (+$11)"
-                  sub={
-                    activePanel.type === 'LCD'
-                      ? 'Incompatible with IPS LCD — switch to OLED'
-                      : 'Fast 3D biometric unlock under OLED glass'
-                  }
+                  label="Ultrasonic FP"
+                  meta={activePanel.type === 'LCD' ? 'OLED only' : '+$11 · Under-glass'}
                   checked={config.hasUltrasonicFp}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
                     onUpdateConfig({ hasUltrasonicFp: checked });
                   }}
                 />
-
-                {missingBiometricUnlock && (
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-400/70 bg-amber-50 p-2.5 text-[11px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/12 dark:text-amber-200">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <div>
-                      <div className="font-bold">No Biometric Unlock Selected</div>
-                      <p className="mt-0.5 leading-snug opacity-90">
-                        Enable Dynamic Pill (3D Face ID) or Ultrasonic Fingerprint, or device is PIN-only.
-                      </p>
-                    </div>
-                  </div>
-                )}
               </div>
+
+              {missingBiometricUnlock && (
+                <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-amber-400/70 bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/12 dark:text-amber-200">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>No biometric unlock active — PIN/passcode only.</span>
+                </div>
+              )}
             </SectionGroup>
 
             <SectionGroup label="Lock Screen Wallpaper">
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {WALLPAPERS.map((wp) => {
                   const selected = config.wallpaperId === wp.id;
                   return (
@@ -1225,17 +1357,17 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       key={wp.id}
                       type="button"
                       onClick={() => updateWithSound({ wallpaperId: wp.id }, 'glass')}
-                      className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${
+                      className={`flex items-center gap-1.5 rounded-xl border p-1.5 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <span
                         className="h-5 w-5 shrink-0 rounded-md border border-black/15"
                         style={{ background: wp.previewGradient }}
                       />
-                      <span className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                      <span className="truncate text-[10px] font-semibold text-slate-800 dark:text-slate-100">
                         {wp.name}
                       </span>
                     </button>
@@ -1249,7 +1381,10 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
         {/* 6. STYLE, REAR FINISH, TWO-TONE & GLYPHS */}
         {activeTab === 'materials' && (
           <>
-            <SectionGroup label="Rear Back Panel Material">
+            <SectionGroup
+              label="Rear Back Panel Material"
+              rightText={`${activeBackMat.thicknessMm}mm · ${activeBackMat.weightG}g`}
+            >
               <div className="grid grid-cols-2 gap-1.5">
                 {BACK_MATERIALS.map((bm) => {
                   const selected = config.backMaterialId === bm.id;
@@ -1260,19 +1395,19 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ backMaterialId: bm.id }, 'glass')}
                       className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[11.5px] font-bold text-slate-900 dark:text-white">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
                           {bm.shortName}
                         </span>
                         <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
                           ${bm.bomCost}
                         </span>
                       </div>
-                      <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
+                      <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
                         {bm.weightG}g · {bm.thicknessMm}mm
                       </div>
                     </button>
@@ -1298,18 +1433,18 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           'glass'
                         )
                       }
-                      className={`flex items-center gap-1.5 rounded-xl border p-2 text-left transition ${
+                      className={`flex items-center gap-1.5 rounded-xl border p-1.5 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <span
-                        className="h-4.5 w-4.5 shrink-0 rounded-full border-2"
+                        className="h-4.5 w-4.5 shrink-0 rounded-full border-[3px]"
                         style={{ backgroundColor: cw.backHex, borderColor: cw.frameHex }}
                       />
-                      <span className="truncate text-[10.5px] font-semibold text-slate-800 dark:text-slate-100">
-                        {cw.name.split(' ')[0]}
+                      <span className="truncate text-[10px] font-semibold text-slate-800 dark:text-slate-100">
+                        {cw.name}
                       </span>
                     </button>
                   );
@@ -1317,7 +1452,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               </div>
 
               <div className="mt-2 grid grid-cols-2 gap-1.5">
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900/50">
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
                   <span className="flex items-center gap-1 font-mono-tech text-[10px] font-medium text-slate-600 dark:text-slate-300">
                     <Palette className="h-3 w-3" /> Back
                   </span>
@@ -1329,7 +1464,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                     className="h-4.5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
                   />
                 </label>
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900/50">
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
                   <span className="flex items-center gap-1 font-mono-tech text-[10px] font-medium text-slate-600 dark:text-slate-300">
                     <Palette className="h-3 w-3" /> Rails
                   </span>
@@ -1357,15 +1492,15 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       }
                       className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                        <span className="truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
                           {gs.name}
                         </span>
-                        <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                        <span className="font-mono-tech text-[9.5px] font-bold text-[#0f62fe] dark:text-sky-400">
                           {gs.bomCost === 0 ? '$0' : `+$${gs.bomCost}`}
                         </span>
                       </div>
@@ -1375,9 +1510,9 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               </div>
 
               {config.glyphStyle !== 'none' && (
-                <div className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="mt-2 space-y-2 rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-tech text-[10px] font-semibold uppercase text-slate-500">
+                    <span className="font-mono-tech text-[9.5px] font-semibold uppercase text-slate-500">
                       LED Color
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -1390,7 +1525,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                             type="button"
                             title={gc.name}
                             onClick={() => updateWithSound({ glyphColorHex: gc.hex }, 'glyph')}
-                            className={`h-5 w-5 rounded-full border-2 transition ${
+                            className={`h-4.5 w-4.5 rounded-full border-2 transition ${
                               active ? 'scale-115 border-slate-900 dark:border-white' : 'border-black/15'
                             }`}
                             style={{ backgroundColor: gc.hex }}
@@ -1399,7 +1534,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       })}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
                     <span className="font-mono-tech text-[9.5px] text-slate-500">
                       Glow {Math.round(config.glyphBrightness * 100)}%
                     </span>
@@ -1413,7 +1548,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                         soundEngine.playSliderTick();
                         onUpdateConfig({ glyphBrightness: parseFloat(e.target.value) });
                       }}
-                      className="tech-slider w-32"
+                      className="tech-slider w-28"
                     />
                   </div>
                 </div>
@@ -1422,7 +1557,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
           </>
         )}
 
-        {/* 7. NICHE HARDWARE & I/O */}
+        {/* 7. HAPTICS, AUDIO & I/O */}
         {activeTab === 'extras' && (
           <>
             <SectionGroup label="Haptics Motor">
@@ -1436,15 +1571,20 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ hapticsId: hap.id }, 'haptics')}
                       className={`rounded-xl border p-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
-                      <div className="text-[11px] font-bold text-slate-900 dark:text-white">
-                        {hap.id === 'z-axis' ? 'Z-Axis Coin' : 'X-Axis Flagship'}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-900 dark:text-white">
+                          {hap.id === 'z-axis' ? 'Z-Axis Coin' : 'X-Axis Flagship'}
+                        </span>
+                        <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
+                          ${hap.bomCost}
+                        </span>
                       </div>
-                      <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                        ${hap.bomCost} · {hap.weightG}g
+                      <div className="mt-0.5 font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+                        {hap.weightG}g · {hap.thicknessMm}mm
                       </div>
                     </button>
                   );
@@ -1463,12 +1603,12 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ speakerId: spk.id }, 'io')}
                       className={`rounded-xl border px-2 py-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <div className="text-[10.5px] font-bold text-slate-900 dark:text-white">
-                        {spk.id === 'mono' ? 'Mono' : spk.id === 'hybrid-stereo' ? 'Stereo' : 'Front Dual'}
+                        {spk.id === 'mono' ? 'Mono' : spk.id === 'hybrid-stereo' ? 'Stereo' : 'Dual Front'}
                       </div>
                       <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
                         ${spk.bomCost}
@@ -1477,7 +1617,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                   );
                 })}
               </div>
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
                 {USB_OPTIONS.map((usb) => {
                   const selected = config.usbId === usb.id;
                   return (
@@ -1487,8 +1627,8 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       onClick={() => updateWithSound({ usbId: usb.id }, 'io')}
                       className={`flex items-center justify-between rounded-xl border px-2.5 py-2 text-left transition ${
                         selected
-                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+                          ? 'border-[#0f62fe] bg-[#0f62fe]/[0.06] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                          : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
                       }`}
                     >
                       <span className="flex items-center gap-1 text-[11px] font-bold text-slate-900 dark:text-white">
@@ -1505,31 +1645,31 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
             </SectionGroup>
 
             <SectionGroup label="Enthusiast Ports & Comms">
-              <div className="space-y-1.5">
-                <QuickToggleRow
+              <div className="grid grid-cols-3 gap-1.5">
+                <CompactToggleCard
                   icon={<Headphones className="h-3.5 w-3.5 text-rose-500" />}
-                  label="3.5mm Hi-Fi Jack (+$4)"
-                  sub="Dedicated DAC + bottom I/O barrel"
+                  label="3.5mm"
+                  meta="+$4"
                   checked={config.hasHeadphoneJack}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
                     onUpdateConfig({ hasHeadphoneJack: checked });
                   }}
                 />
-                <QuickToggleRow
+                <CompactToggleCard
                   icon={<HardDrive className="h-3.5 w-3.5 text-violet-500" />}
-                  label="microSDXC Slot (+$4)"
-                  sub="Hybrid tray + internal reader cage"
+                  label="microSD"
+                  meta="+$4"
                   checked={config.hasMicroSd}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
                     onUpdateConfig({ hasMicroSd: checked });
                   }}
                 />
-                <QuickToggleRow
+                <CompactToggleCard
                   icon={<Radio className="h-3.5 w-3.5 text-emerald-500" />}
-                  label="Satellite SOS Modem (+$14)"
-                  sub="Off-grid emergency messaging antenna"
+                  label="Sat SOS"
+                  meta="+$14"
                   checked={config.hasSatelliteSos}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
@@ -1548,21 +1688,68 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
 const SectionGroup: React.FC<{
   label: string;
   rightText?: string;
+  rightTone?: 'default' | 'good' | 'warn' | 'bad';
   children: React.ReactNode;
-}> = ({ label, rightText, children }) => (
-  <div>
-    <div className="mb-1.5 flex items-center justify-between gap-2">
-      <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        {label}
-      </span>
-      {rightText && (
-        <span className="font-mono-tech text-[10px] font-semibold text-[#0f62fe] dark:text-sky-400">
-          {rightText}
+}> = ({ label, rightText, rightTone = 'default', children }) => {
+  const toneClass =
+    rightTone === 'good'
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : rightTone === 'warn'
+        ? 'text-amber-600 dark:text-amber-400'
+        : rightTone === 'bad'
+          ? 'text-rose-600 dark:text-rose-400'
+          : 'text-[#0f62fe] dark:text-sky-400';
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          {label}
         </span>
-      )}
+        {rightText && (
+          <span className={`font-mono-tech text-[9.5px] font-semibold ${toneClass}`}>
+            {rightText}
+          </span>
+        )}
+      </div>
+      {children}
     </div>
-    {children}
-  </div>
+  );
+};
+
+const CompactToggleCard: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  meta: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}> = ({ icon, label, meta, checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    className={`flex flex-col rounded-xl border p-2 text-left transition ${
+      checked
+        ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+        : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
+    }`}
+  >
+    <div className="flex items-center justify-between gap-1">
+      {icon}
+      <span
+        className={`h-2 w-2 rounded-full transition-colors ${
+          checked ? 'bg-[#0f62fe] dark:bg-sky-400' : 'bg-slate-300 dark:bg-slate-600'
+        }`}
+      />
+    </div>
+    <div className="mt-1 truncate text-[10.5px] font-bold text-slate-900 dark:text-white">
+      {label}
+    </div>
+    <div className="truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
+      {meta}
+    </div>
+  </button>
 );
 
 const QuickToggleRow: React.FC<{
@@ -1579,8 +1766,8 @@ const QuickToggleRow: React.FC<{
     onClick={() => onChange(!checked)}
     className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${
       checked
-        ? 'border-[#0f62fe]/45 bg-[#0f62fe]/[0.06] dark:border-sky-400/45 dark:bg-sky-500/12'
-        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50'
+        ? 'border-[#0f62fe]/50 bg-[#0f62fe]/[0.06] dark:border-sky-400/45 dark:bg-sky-500/12'
+        : 'border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#131b26]'
     }`}
   >
     <div className="min-w-0 flex-1">

@@ -6,12 +6,14 @@ import {
   DISPLAY_PANELS,
   DISPLAY_SIZES,
   EXTRA_CAMERAS,
+  FACE_ID_BOM_COST,
   FRAMES,
   GLYPH_STYLES,
   HAPTICS_OPTIONS,
   MAGSAFE_RING_SPEC,
   MAIN_CAMERAS,
   MEMORY_OPTIONS,
+  REAR_SCREEN_SPEC,
   SOCS,
   SPEAKER_OPTIONS,
   TELEPHOTO_CAMERAS,
@@ -19,6 +21,7 @@ import {
   USB_OPTIONS,
   WIRELESS_CHARGING,
   findById,
+  getScaledFrameBomCost,
 } from '../data/components';
 import {
   ComputedPhone,
@@ -122,18 +125,22 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
   const extraRingR = hasExtra ? (extraOuterDiam + RING_BEZEL_ADD_MM) / 2 : 0;
 
   // Orient folded periscope tunnel along the open axis of each camera layout
+  const isVisorLayout = config.cameraLayout === 'pill-visor';
+  const isRearScreenLayout = config.cameraLayout === 'rear-screen';
   const rotatePeriscopeVertical =
     hasTele &&
     teleCam.isPeriscope &&
     (config.cameraLayout === 'corner-matrix' ||
-      config.cameraLayout === 'full-visor' ||
+      isVisorLayout ||
+      isRearScreenLayout ||
       (config.cameraLayout === 'circular-deco' && !hasUw));
 
   const rotateExtraPeriVertical =
     hasExtra &&
     extraCam.isPeriscope &&
     (config.cameraLayout === 'corner-matrix' ||
-      config.cameraLayout === 'full-visor' ||
+      isVisorLayout ||
+      isRearScreenLayout ||
       config.cameraLayout === 'circular-deco');
 
   const mainBoxW = mainCam.widthMm;
@@ -164,6 +171,14 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
   let laserAfPos: { x: number; y: number } | null = null;
   let tempSensorPos: { x: number; y: number } | null = null;
   let micPos = { x: 0, y: 0 };
+  let rearScreenBox: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    cornerRadiusMm: number;
+  } | null = null;
+  let rearScreenTooNarrow = false;
 
   const topSafeY = cavTopY - Math.max(4.4, cornerSafeInsetMm + 1.2);
   const rightSafeX = cavRightX - Math.max(3.2, cornerSafeInsetMm * 0.92);
@@ -203,6 +218,8 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
       botY: round2(shiftY + botExt),
     };
   };
+
+  let visorOverflowMm = 0;
 
   if (config.cameraLayout === 'vertical-pill' || config.cameraLayout === 'frameless-rings') {
     // Primary vertical column on shared X; when 4th extra camera is active, place it in a
@@ -328,13 +345,12 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
       tempSensorPos = auxCol.positions.temp ?? null;
       micPos = auxCol.positions.mic;
     }
-  } else if (config.cameraLayout === 'full-visor') {
-    // Strictly centered on ONE shared horizontal centerline Y across the floating Pixel-style visor
+  } else if (config.cameraLayout === 'pill-visor') {
+    // Pill Visor (Pixel 9/10 floating rounded bar inset cleanly from side rails)
     const maxRingR = Math.max(mainRingR, uwRingR, teleRingR, extraRingR);
     const maxHalfBoxH = Math.max(mainBoxH / 2, uwBoxH / 2, teleBoxH / 2, extraBoxH / 2);
 
     islandX = 0;
-    // Inset visor cleanly from left & right rails (~3.9mm per side) for balanced floating aesthetics
     islandW = round2(bodyWidthMm - frame.wallMm * 2 - 7.8);
     islandH = round2(Math.max(maxRingR * 2 + 5.2, 17.6));
     islandCornerR = round2(islandH * 0.48);
@@ -352,7 +368,7 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
     if (hasTele) camList.push({ kind: 'tele', ringR: teleRingR, halfW: teleBoxW / 2 });
     if (hasExtra) camList.push({ kind: 'extra', ringR: extraRingR, halfW: extraBoxW / 2 });
 
-    // Reserve clean 2-column micro-cluster zone on the right (-X) pill endcap for up to 5 aux items
+    // Reserve clean 2-column micro-cluster zone on the right (-X) end for Flash + aux sensors
     const capCenterX = -(islandW / 2 - islandCornerR);
     const baseAuxCol1X = Math.min(capCenterX, -(islandW / 2 - Math.max(8.2, islandH * 0.42)));
     const maxLeftLensEdge = Math.min(
@@ -379,6 +395,10 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
 
     const relMaxX = relX[0] + camList[0].ringR;
     const relMinX = relX[relX.length - 1] - camList[camList.length - 1].ringR;
+    const requiredLensSpan = relMaxX - relMinX;
+    if (requiredLensSpan > availSpan + 0.6) {
+      visorOverflowMm = round2(requiredLensSpan - availSpan);
+    }
 
     // Align cameras cleanly to the rear-left (+X) side of the visor whenever possible
     const leftAlignedShiftX = maxLeftLensEdge - relMaxX;
@@ -404,19 +424,217 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
       }
     });
 
-    // Place Flash + active extra sensors + Mic in a collision-free 2-column cluster inside the -X pill cap
-    const auxCol1X = round2(Math.min(baseAuxCol1X, rightmostLensEdge - 3.4));
-    const auxCol2X = round2(auxCol1X - 3.9);
+    // Place Flash + active extra sensors + Mic in a balanced, cleanly inset cluster inside the -X pill cap
+    const maxSafeAuxRightX = -(islandW / 2 - Math.max(4.4, islandCornerR * 0.56));
+    const hasRightCol = config.hasTempSensor;
+    const auxCol1X = round2(
+      Math.max(
+        maxSafeAuxRightX + (hasRightCol ? 4.2 : 0),
+        Math.min(baseAuxCol1X + 1.0, rightmostLensEdge - 3.8)
+      )
+    );
+    const auxCol2X = round2(Math.max(maxSafeAuxRightX, auxCol1X - 4.1));
     const hasMiddleSensor = config.hasLaserAutofocus;
-    const topOffY = hasMiddleSensor ? 4.6 : 3.1;
-    const botOffY = hasMiddleSensor ? -4.6 : -3.1;
+    const topOffY = hasMiddleSensor ? 4.4 : 2.9;
+    const botOffY = hasMiddleSensor ? -4.4 : -2.9;
 
     islandY = round2(visorY);
     flashPos = { x: auxCol1X, y: round2(visorY + topOffY) };
     laserAfPos = config.hasLaserAutofocus ? { x: auxCol1X, y: round2(visorY) } : null;
     lidarPos = config.hasLidarScanner ? { x: auxCol1X, y: round2(visorY + botOffY) } : null;
-    tempSensorPos = config.hasTempSensor ? { x: auxCol2X, y: round2(visorY + 2.3) } : null;
-    micPos = { x: auxCol2X, y: round2(visorY + (config.hasTempSensor ? -2.5 : 0)) };
+    tempSensorPos = config.hasTempSensor ? { x: auxCol2X, y: round2(visorY + 2.2) } : null;
+    micPos = { x: hasRightCol ? auxCol2X : auxCol1X - 3.4, y: round2(visorY + (hasRightCol ? -2.4 : 0)) };
+  } else if (config.cameraLayout === 'rear-screen') {
+    // Xiaomi 17 Pro-style full-width rounded camera plateau with bright secondary AMOLED display on the rear-right (-X)!
+    const activeExtras: { kind: 'uw' | 'tele' | 'extra'; ringR: number; boxW: number; boxH: number }[] = [];
+    if (hasUw) activeExtras.push({ kind: 'uw', ringR: uwRingR, boxW: uwBoxW, boxH: uwBoxH });
+    if (hasTele) activeExtras.push({ kind: 'tele', ringR: teleRingR, boxW: teleBoxW, boxH: teleBoxH });
+    if (hasExtra) activeExtras.push({ kind: 'extra', ringR: extraRingR, boxW: extraBoxW, boxH: extraBoxH });
+
+    const setSecPos = (kind: 'uw' | 'tele' | 'extra', x: number, y: number) => {
+      if (kind === 'uw') {
+        uwCamX = x;
+        uwCamY = y;
+      } else if (kind === 'tele') {
+        teleCamX = x;
+        teleCamY = y;
+      } else {
+        extraCamX = x;
+        extraCamY = y;
+      }
+    };
+
+    islandX = 0;
+    islandW = round2(bodyWidthMm - frame.wallMm * 2 - 4.8);
+    const islandRightEdgeX = islandW / 2; // rear-left (+X) edge of plateau
+    const islandLeftEdgeX = -islandW / 2; // rear-right (-X) edge of plateau
+
+    const firstBot = activeExtras[0];
+    const col1MaxRingR = firstBot ? Math.max(mainRingR, firstBot.ringR) : mainRingR;
+    const col1MaxHalfBoxW = firstBot ? Math.max(mainBoxW / 2, firstBot.boxW / 2) : mainBoxW / 2;
+    const col1X = Math.min(islandRightEdgeX - col1MaxRingR - 2.6, cavRightX - 1.2 - col1MaxHalfBoxW);
+
+    const rowGap = Math.max(2.0, TARGET_RING_GAP - 0.35);
+    const vertStep1 = firstBot
+      ? Math.max(mainRingR + firstBot.ringR + rowGap, mainBoxH / 2 + firstBot.boxH / 2 + 0.65)
+      : 0;
+    const c2Top = activeExtras[1];
+    const c2Bot = activeExtras[2];
+    const isTriangle3Cam = activeExtras.length === 2;
+
+    const vertStep2 =
+      c2Top && c2Bot
+        ? Math.max(c2Top.ringR + c2Bot.ringR + rowGap, c2Top.boxH / 2 + c2Bot.boxH / 2 + 0.65)
+        : 0;
+    const sharedVertStep = Math.max(vertStep1, vertStep2);
+
+    const topMaxR = c2Top && c2Bot ? Math.max(mainRingR, c2Top.ringR) : mainRingR;
+    const botMaxR = firstBot
+      ? c2Bot
+        ? Math.max(firstBot.ringR, c2Bot.ringR)
+        : firstBot.ringR
+      : mainRingR;
+    const lensStackH = firstBot ? sharedVertStep + topMaxR + botMaxR : mainRingR * 2;
+    const minTriAuxH = isTriangle3Cam
+      ? (c2Top?.ringR ?? 5) * 2 + (config.hasLidarScanner && config.hasTempSensor ? 15.0 : 13.4)
+      : 0;
+    islandH = round2(Math.max(30.5, lensStackH + 5.6, minTriAuxH));
+    islandCornerR = round2(Math.min(8.4, islandH * 0.24));
+
+    const plateauTopY = Math.min(
+      topSafeY + 0.2,
+      bodyHeightMm / 2 - frame.wallMm - Math.max(4.4, cornerRadiusMm * 0.48)
+    );
+    islandY = round2(plateauTopY - islandH / 2);
+
+    const camCenterOffsetY = firstBot ? (botMaxR - topMaxR) / 2 : 0;
+    const rowTopY = firstBot ? round2(islandY + sharedVertStep / 2 + camCenterOffsetY) : islandY;
+    const rowBotY = firstBot ? round2(islandY - sharedVertStep / 2 + camCenterOffsetY) : islandY;
+
+    mainCamX = round2(col1X);
+    mainCamY = rowTopY;
+    if (firstBot) {
+      setSecPos(firstBot.kind, round2(col1X), rowBotY);
+    }
+
+    let camAreaMinX = col1X - col1MaxRingR;
+
+    if (isTriangle3Cam && firstBot && c2Top) {
+      // Classic Corner Matrix iPhone Pro 3-camera staggered triangle beside the Rear Screen!
+      const c3Y = round2((rowTopY + rowBotY) / 2);
+      const dyToMain = Math.abs(rowTopY - c3Y);
+      const dyToC2 = Math.abs(rowBotY - c3Y);
+      const triGap = Math.max(1.8, TARGET_RING_GAP - 0.3);
+
+      const dxRingMain = Math.sqrt(
+        Math.max(0, Math.pow(mainRingR + c2Top.ringR + triGap, 2) - dyToMain * dyToMain)
+      );
+      const dxRingC2 = Math.sqrt(
+        Math.max(0, Math.pow(firstBot.ringR + c2Top.ringR + triGap, 2) - dyToC2 * dyToC2)
+      );
+      const dxBoxMain =
+        dyToMain < mainBoxH / 2 + c2Top.boxH / 2 + 0.5 ? mainBoxW / 2 + c2Top.boxW / 2 + 0.65 : 0;
+      const dxBoxC2 =
+        dyToC2 < firstBot.boxH / 2 + c2Top.boxH / 2 + 0.5
+          ? firstBot.boxW / 2 + c2Top.boxW / 2 + 0.65
+          : 0;
+
+      const c3X = round2(col1X - Math.max(dxRingMain, dxRingC2, dxBoxMain, dxBoxC2));
+      setSecPos(c2Top.kind, c3X, c3Y);
+
+      const islandTopY = islandY + islandH / 2;
+      const islandBotY = islandY - islandH / 2;
+      const upperY = round2((c3Y + c2Top.ringR + islandTopY) / 2);
+      const lowerCenterY = round2((c3Y - c2Top.ringR + islandBotY) / 2);
+
+      // Corner-matrix style Flash + Laser AF neatly above 3rd lens, LiDAR + IR Temp + Mic below!
+      flashPos = { x: round2(c3X + (config.hasLaserAutofocus ? 2.4 : 0)), y: upperY };
+      laserAfPos = config.hasLaserAutofocus ? { x: round2(c3X - 2.4), y: upperY } : null;
+
+      const bothLower = config.hasLidarScanner && config.hasTempSensor;
+      const lowerRowY = bothLower ? round2(lowerCenterY + 0.9) : lowerCenterY;
+      lidarPos = config.hasLidarScanner
+        ? { x: round2(c3X + (bothLower ? 2.4 : 0)), y: lowerRowY }
+        : null;
+      tempSensorPos = config.hasTempSensor
+        ? { x: round2(c3X - (bothLower ? 2.4 : 0)), y: lowerRowY }
+        : null;
+      micPos = bothLower
+        ? { x: round2(c3X), y: round2(Math.max(islandBotY + 1.8, lowerRowY - 2.5)) }
+        : {
+            x: round2(c3X + (config.hasTempSensor ? 3.2 : -3.2)),
+            y: lowerRowY,
+          };
+
+      const auxMinX = Math.min(
+        flashPos.x - 1.9,
+        laserAfPos ? laserAfPos.x - 1.8 : 999,
+        lidarPos ? lidarPos.x - 1.8 : 999,
+        tempSensorPos ? tempSensorPos.x - 1.8 : 999,
+        micPos.x - 0.9
+      );
+      camAreaMinX = Math.min(c3X - c2Top.ringR, auxMinX);
+    } else if (c2Top && c2Bot) {
+      // All 4 lenses occupy 2x2 grid: place Flash + aux sensors in a clean horizontal micro-strip just below the plateau!
+      const col2MaxRingR = Math.max(c2Top.ringR, c2Bot.ringR);
+      const col2MaxHalfBoxW = Math.max(c2Top.boxW / 2, c2Bot.boxW / 2);
+      const colStep = Math.max(
+        col1MaxRingR + col2MaxRingR + Math.max(1.8, TARGET_RING_GAP - 0.5),
+        col1MaxHalfBoxW + col2MaxHalfBoxW + 0.65
+      );
+      const col2X = round2(col1X - colStep);
+
+      setSecPos(c2Top.kind, col2X, rowTopY);
+      setSecPos(c2Bot.kind, col2X, rowBotY);
+      camAreaMinX = col2X - col2MaxRingR;
+
+      const stripY = round2(islandY - islandH / 2 - 2.6);
+      const auxItems: Array<'flash' | 'lidar' | 'laserAf' | 'temp' | 'mic'> = ['flash'];
+      if (config.hasLidarScanner) auxItems.push('lidar');
+      if (config.hasLaserAutofocus) auxItems.push('laserAf');
+      if (config.hasTempSensor) auxItems.push('temp');
+      auxItems.push('mic');
+      const spacingX = 4.6;
+      const startX = round2(col1X - 1.0);
+      auxItems.forEach((k, idx) => {
+        const pt = { x: round2(startX - idx * spacingX), y: stripY };
+        if (k === 'flash') flashPos = pt;
+        else if (k === 'lidar') lidarPos = pt;
+        else if (k === 'laserAf') laserAfPos = pt;
+        else if (k === 'temp') tempSensorPos = pt;
+        else micPos = pt;
+      });
+    } else {
+      // 1 or 2 lenses in col1: tuck Flash + aux sensors neatly in a centered vertical strip beside col1
+      // with comfortable clearance from both the lenses and the secondary AMOLED display!
+      const auxX = round2(col1X - col1MaxRingR - 3.6);
+      const auxCol = layoutVerticalAuxColumn(auxX, islandY, islandY + islandH / 2 - 2.8);
+      flashPos = auxCol.positions.flash;
+      lidarPos = auxCol.positions.lidar ?? null;
+      laserAfPos = auxCol.positions.laserAf ?? null;
+      tempSensorPos = auxCol.positions.temp ?? null;
+      micPos = auxCol.positions.mic;
+      camAreaMinX = auxX - 2.6;
+    }
+
+    // Solve bezel-less Xiaomi 17 Pro secondary AMOLED rear display cleanly inset from plateau edges
+    const scrPad = 1.85;
+    const scrMaxX = camAreaMinX - 2.3;
+    const scrMinX = islandLeftEdgeX + scrPad;
+    const scrW = round2(scrMaxX - scrMinX);
+    const scrH = round2(islandH - scrPad * 2);
+
+    if (scrW < 14.5) {
+      rearScreenTooNarrow = true;
+    }
+
+    rearScreenBox = {
+      x: round2((scrMaxX + scrMinX) / 2),
+      y: islandY,
+      w: Math.max(12, scrW),
+      h: Math.max(16, scrH),
+      cornerRadiusMm: round2(Math.max(3.6, islandCornerR - scrPad * 0.85)),
+    };
   } else if (config.cameraLayout === 'circular-deco') {
     // Centered circular camera ring with true radial containment & symmetric 1 / 2 / 3 / 4 (2×2) geometry
     const maxCircleDiam = round2(Math.min(cavityWidthMm - 3.6, bodyWidthMm - frame.wallMm * 2 - 5.2));
@@ -849,7 +1067,7 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
 
   const pcbWallInset = Math.max(2.4, cornerSafeInsetMm * 0.78);
   const isCenteredOrVisor =
-    config.cameraLayout === 'full-visor' || config.cameraLayout === 'circular-deco';
+    isVisorLayout || isRearScreenLayout || config.cameraLayout === 'circular-deco';
 
   let pcbPrimaryW = 0;
   let pcbPrimaryH = 0;
@@ -1001,7 +1219,8 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
     teleCam.weightG +
     extraCam.weightG +
     auxCameraWeight +
-    (cameraBumpMm > 0.3 ? (config.cameraLayout === 'full-visor' ? 4.4 : 3.2) : 0.8);
+    (cameraBumpMm > 0.3 ? (isVisorLayout || isRearScreenLayout ? 4.4 : 3.2) : 0.8) +
+    (isRearScreenLayout ? REAR_SCREEN_SPEC.weightG : 0);
   const extrasWeight =
     cooling.weightG +
     glyph.weightG +
@@ -1021,11 +1240,16 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
   );
 
   // 9. COST CALCULATION
+  const faceIdBom = config.frontCameraCutout === 'dynamic-pill' ? FACE_ID_BOM_COST : 0;
+  const rearScreenBom = isRearScreenLayout ? REAR_SCREEN_SPEC.bomCost : 0;
   const displayBom = Math.round(
     displayPanel.bomCost * displaySize.sizePriceFactor +
+      faceIdBom +
+      rearScreenBom +
       (config.frontCameraCutout === 'under-display' ? 16 : 0)
   );
-  const chassisBom = Math.round(frame.bomCost + backMat.bomCost + glyph.bomCost);
+  const frameBom = getScaledFrameBomCost(frame, displaySize);
+  const chassisBom = Math.round(frameBom + backMat.bomCost + glyph.bomCost);
   const computeBom = Math.round(soc.bomCost + memory.bomCost + cooling.bomCost);
   const auxCameraBom =
     (config.hasLidarScanner ? CAMERA_AUX_SENSORS.lidar.bomCost : 0) +
@@ -1068,7 +1292,10 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
   const thermalHeadroomPct = Math.min(100, Math.round((coolingCapacityW / soc.tdpW) * 85));
 
   const displayDrawW = displayPanel.powerW * displaySize.sizePowerFactor * 0.52;
-  const radioAndSystemDrawW = 0.55 + (config.hasSatelliteSos ? 0.04 : 0);
+  const radioAndSystemDrawW =
+    0.55 +
+    (config.hasSatelliteSos ? 0.04 : 0) +
+    (isRearScreenLayout ? REAR_SCREEN_SPEC.powerW : 0);
   const avgActivePowerW = displayDrawW + soc.avgPowerW * 0.72 + radioAndSystemDrawW;
   const estimatedSotHours = round1(batteryEnergyWh / avgActivePowerW);
 
@@ -1190,7 +1417,7 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
       config.frontCameraCutout === 'dynamic-pill'
         ? '12MP + IR Depth Array · 15×5.6mm'
         : '12MP f/2.0 · 6.2×6.2mm',
-    bomCost: config.frontCameraCutout === 'dynamic-pill' ? 14 : 8,
+    bomCost: config.frontCameraCutout === 'dynamic-pill' ? 8 + FACE_ID_BOM_COST : 8,
     weightG: 1.5,
     box: {
       x: 0,
@@ -1636,10 +1863,127 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
     laserAfPos,
     tempSensorPos,
     micPos,
+    rearScreenBox,
   };
 
-  // 12. WARNINGS & FEASIBILITY
+  // 12. WARNINGS, CAMERA-FIT GEOMETRIC SOLVER & FEASIBILITY
   const warnings: EngineeringWarning[] = [];
+
+  // Check whether all active camera modules & lens rings physically fit in the chosen layout!
+  const activeCamGeoms: Array<{
+    name: string;
+    x: number;
+    y: number;
+    boxW: number;
+    boxH: number;
+    ringR: number;
+  }> = [
+    { name: 'Main', x: mainCamX, y: mainCamY, boxW: mainBoxW, boxH: mainBoxH, ringR: mainRingR },
+  ];
+  if (hasUw) {
+    activeCamGeoms.push({ name: 'UW', x: uwCamX, y: uwCamY, boxW: uwBoxW, boxH: uwBoxH, ringR: uwRingR });
+  }
+  if (hasTele) {
+    activeCamGeoms.push({ name: 'Tele', x: teleCamX, y: teleCamY, boxW: teleBoxW, boxH: teleBoxH, ringR: teleRingR });
+  }
+  if (hasExtra) {
+    activeCamGeoms.push({ name: '4th Cam', x: extraCamX, y: extraCamY, boxW: extraBoxW, boxH: extraBoxH, ringR: extraRingR });
+  }
+
+  let cameraFitReason: string | null = null;
+
+  // 1) Check visor horizontal overflow or squeezed rear screen
+  if (isVisorLayout && visorOverflowMm > 0.5) {
+    cameraFitReason = `Optics exceed visor width by ${visorOverflowMm.toFixed(1)}mm`;
+  } else if (isRearScreenLayout && rearScreenTooNarrow) {
+    cameraFitReason = `Large quad optics leave too little space for the secondary rear screen`;
+  }
+
+  // 2) Check internal cavity bounds for every camera housing & ring
+  if (!cameraFitReason) {
+    for (const c of activeCamGeoms) {
+      if (
+        c.x - c.boxW / 2 < cavLeftX - 0.35 ||
+        c.x + c.boxW / 2 > cavRightX + 0.35 ||
+        c.x - c.ringR < -bodyWidthMm / 2 + frame.wallMm + 0.4 ||
+        c.x + c.ringR > bodyWidthMm / 2 - frame.wallMm - 0.4
+      ) {
+        cameraFitReason = `${c.name} module extends past the side rails`;
+        break;
+      }
+      if (
+        c.y + c.boxH / 2 > cavTopY + 0.25 ||
+        c.y - c.boxH / 2 < bottomOccupiedTopY + 26
+      ) {
+        cameraFitReason = `${c.name} module runs out of vertical chassis space`;
+        break;
+      }
+    }
+  }
+
+  // 3) Check circular island containment
+  if (!cameraFitReason && config.cameraLayout === 'circular-deco') {
+    const radLimit = islandW / 2 - 0.5;
+    for (const c of activeCamGeoms) {
+      if (Math.hypot(c.x - islandX, c.y - islandY) + c.ringR > radLimit + 0.4) {
+        cameraFitReason = `${c.name} lens overflows the circular camera ring`;
+        break;
+      }
+    }
+  }
+
+  // 4) Check pairwise camera housing / ring collisions
+  if (!cameraFitReason) {
+    for (let i = 0; i < activeCamGeoms.length && !cameraFitReason; i++) {
+      for (let j = i + 1; j < activeCamGeoms.length; j++) {
+        const a = activeCamGeoms[i];
+        const b = activeCamGeoms[j];
+        const boxOverlap =
+          Math.abs(a.x - b.x) < (a.boxW + b.boxW) / 2 - 0.5 &&
+          Math.abs(a.y - b.y) < (a.boxH + b.boxH) / 2 - 0.5;
+        const ringOverlap = Math.hypot(a.x - b.x, a.y - b.y) < a.ringR + b.ringR + 0.25;
+        if (boxOverlap || ringOverlap) {
+          cameraFitReason = `${a.name} and ${b.name} modules collide inside the bay`;
+          break;
+        }
+      }
+    }
+  }
+
+  // 5) Check PCB squeeze in non-visor/non-circular layouts
+  if (!cameraFitReason && !isCenteredOrVisor) {
+    const rawPcbSideW = camMinX - 2.0 - (cavLeftX + pcbWallInset);
+    if (rawPcbSideW < 14.2) {
+      cameraFitReason = `Camera bay leaves only ${Math.max(0, Math.round(rawPcbSideW))}mm beside it for the mainboard`;
+    }
+  }
+
+  if (cameraFitReason) {
+    // Suggest better-fitting camera layouts tailored to what failed
+    const suggestions: string[] = [];
+    if (config.cameraLayout !== 'corner-matrix' && activeCamGeoms.length <= 4 && !isVisorLayout) {
+      suggestions.push('Corner Matrix');
+    }
+    if (isVisorLayout || isRearScreenLayout) {
+      suggestions.push('Corner Matrix', 'Circular');
+    } else if (config.cameraLayout === 'circular-deco') {
+      suggestions.push('Corner Matrix', 'Rear Screen');
+    } else if (
+      config.cameraLayout === 'vertical-pill' ||
+      config.cameraLayout === 'frameless-rings'
+    ) {
+      suggestions.push('Corner Matrix', 'Circular');
+    } else {
+      suggestions.push('Circular', 'Pill Visor');
+    }
+    const uniqueSuggestions = Array.from(new Set(suggestions)).slice(0, 3);
+    warnings.push({
+      id: 'camera-layout-conflict',
+      severity: 'error',
+      title: 'Camera Modules Do Not Fit',
+      detail: `${cameraFitReason}. Try switching to ${uniqueSuggestions.join(', ')} — or use a larger display / smaller optics.`,
+    });
+  }
 
   if (config.hasUltrasonicFp && displayPanel.type === 'LCD') {
     warnings.push({
@@ -1694,7 +2038,7 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
     });
   }
 
-  if (cameraBumpMm >= 4.2 && config.cameraLayout !== 'full-visor') {
+  if (cameraBumpMm >= 4.2 && !isVisorLayout && !isRearScreenLayout) {
     warnings.push({
       id: 'huge-bump',
       severity: 'warning',

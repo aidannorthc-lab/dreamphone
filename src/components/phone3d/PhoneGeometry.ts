@@ -485,6 +485,62 @@ export function createRoundedSlabGeometry(
 }
 
 /**
+ * CNC-machined hollow metallic perimeter frame/rail for the All-Glass camera plateau
+ * (matches the phone's side rail material and cradles the recessed optical glass pane).
+ * Supports rounded rectangles, pill visors, rear-screen plateaus, and full circles.
+ */
+export function createIslandFrameGeometry(
+  outerW: number,
+  outerH: number,
+  outerR: number,
+  wallThickness: number,
+  depth: number
+): THREE.ExtrudeGeometry {
+  const safeWall = Math.min(
+    Math.max(0.036, wallThickness),
+    Math.min(outerW, outerH) * 0.28
+  );
+  const bevelSize = Math.min(0.014, safeWall * 0.24);
+  const bevelThickness = Math.min(0.016, depth * 0.20);
+
+  const shapeOuterW = Math.max(0.08, outerW - bevelSize * 2);
+  const shapeOuterH = Math.max(0.08, outerH - bevelSize * 2);
+  const shapeOuterR = Math.max(0.02, outerR - bevelSize);
+  const outer = createRoundedRectShape(shapeOuterW, shapeOuterH, shapeOuterR);
+
+  const innerW = Math.max(0.04, outerW - safeWall * 2 + bevelSize * 2);
+  const innerH = Math.max(0.04, outerH - safeWall * 2 + bevelSize * 2);
+  const innerR = Math.max(0.015, outerR - safeWall + bevelSize);
+  if (innerW < shapeOuterW - 0.008 && innerH < shapeOuterH - 0.008) {
+    outer.holes.push(createRoundedRectHoleCW(innerW, innerH, innerR));
+  }
+
+  const geom = new THREE.ExtrudeGeometry(outer, {
+    depth: Math.max(0.012, depth - bevelThickness * 2),
+    bevelEnabled: bevelSize > 0.002 && bevelThickness > 0.002,
+    bevelThickness,
+    bevelSize,
+    bevelSegments: 3,
+    curveSegments: 44,
+  });
+
+  geom.center();
+  geom.computeVertexNormals();
+
+  // Normalize UVs across XY so brushed metal rail bump maps cleanly along the rim
+  const pos = geom.attributes.position;
+  const uv = geom.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    uv.setXY(i, (x + outerW / 2) / outerW, (y + outerH / 2) / outerH);
+  }
+  uv.needsUpdate = true;
+
+  return geom;
+}
+
+/**
  * Sleek, iconic mock-Apple glossy Pear silhouette + floating angled teardrop leaf.
  * Proportioned to match real iPhone Apple logo scale (~14mm tall at scale=1.46).
  * Drawn in local XY plane (rotated Y=PI on rear -Z face so the bite & leaf face visually right).

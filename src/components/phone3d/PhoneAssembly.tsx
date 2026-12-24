@@ -23,6 +23,7 @@ import {
   MM_SCALE,
   createArcPillGeometry,
   createHollowFrameGeometry,
+  createIslandFrameGeometry,
   createMachinedLensRingGeometry,
   createOpticalDomeGeometry,
   createPearLogoGeometries,
@@ -36,7 +37,9 @@ import {
   createBackMaterialMaps,
   createBatteryTexture,
   createBrushedMetalBumpMap,
+  createOpticalGlassSheenTexture,
   createPcbTexture,
+  createRearScreenTexture,
   createScreenTexture,
   createSocDieTexture,
   createVaporChamberTexture,
@@ -180,24 +183,29 @@ const RoundedFaceDecal: React.FC<{
 
 /**
  * Reusable single illuminated Glyph LED light-guide strip:
- * Precision dark micro-bezel channel + frosted polycarbonate diffuser housing + hot-white luminous LED core + tight optical halo.
+ * Seamless frosted milky polycarbonate diffuser + crisp luminous micro-LED core + true concentric optical halo.
+ * Zero dark backing rails and zero radial X/Y scaling so curved arcs never show misaligned black lines!
  */
 const GlyphSegmentMesh: React.FC<{
   geometry: THREE.BufferGeometry;
+  haloGeometry?: THREE.BufferGeometry;
   position?: [number, number, number];
   rotation?: [number, number, number];
   colorHex: string;
   brightness: number;
   isCad: boolean;
-}> = ({ geometry, position, rotation, colorHex, brightness, isCad }) => {
+}> = ({ geometry, haloGeometry, position, rotation, colorHex, brightness, isCad }) => {
   const { coreHex, diffuserHex, rimHex } = useMemo(() => {
     const base = new THREE.Color(colorHex || '#f0f9ff');
-    const lumScale = 0.56 + 0.44 * Math.max(0.2, Math.min(1, brightness));
+    const lumScale = 0.62 + 0.38 * Math.max(0.25, Math.min(1, brightness));
     // Hot frosted LED center (pure crisp white-tinted micro-LED core)
-    const hotCore = base.clone().lerp(new THREE.Color('#ffffff'), 0.72).multiplyScalar(lumScale);
+    const hotCore = base.clone().lerp(new THREE.Color('#ffffff'), 0.78).multiplyScalar(lumScale);
     // Milky frosted polycarbonate diffuser jacket
-    const diffuser = base.clone().lerp(new THREE.Color('#e2e8f0'), 0.45).multiplyScalar(0.78 + 0.22 * lumScale);
-    const rim = base.clone().multiplyScalar(0.68 + 0.32 * lumScale);
+    const diffuser = base
+      .clone()
+      .lerp(new THREE.Color('#f8fafc'), 0.56)
+      .multiplyScalar(0.84 + 0.16 * lumScale);
+    const rim = base.clone().multiplyScalar(0.75 + 0.25 * lumScale);
     return {
       coreHex: `#${hotCore.getHexString()}`,
       diffuserHex: `#${diffuser.getHexString()}`,
@@ -207,55 +215,28 @@ const GlyphSegmentMesh: React.FC<{
 
   return (
     <group position={position} rotation={rotation}>
-      {/* Precision machined dark polycarbonate LED mounting channel */}
-      <mesh
-        geometry={geometry}
-        position={[0, 0, 0.013]}
-        scale={[1.028, 1.028, 0.94]}
-        renderOrder={4}
-      >
-        <meshStandardMaterial color="#111622" roughness={0.62} metalness={0.32} />
-      </mesh>
-      {/* Frosted milky-white polycarbonate light-guide diffuser jacket */}
-      <mesh
-        geometry={geometry}
-        position={[0, 0, 0.004]}
-        scale={[1.008, 1.008, 0.98]}
-        renderOrder={5}
-      >
+      {/* Smooth milky-white frosted polycarbonate light-guide body */}
+      <mesh geometry={geometry} position={[0, 0, 0.002]} renderOrder={5}>
         <meshStandardMaterial
           color={diffuserHex}
           emissive={rimHex}
-          emissiveIntensity={isCad ? 0.35 : 0.75 * brightness}
-          roughness={0.28}
-          metalness={0.05}
+          emissiveIntensity={isCad ? 0.38 : 1.05 * brightness}
+          roughness={0.2}
+          metalness={0.02}
           toneMapped={false}
         />
       </mesh>
-      {/* Razor-sharp bright diffused micro-LED inner core */}
-      <mesh
-        geometry={geometry}
-        position={[0, 0, -0.003]}
-        scale={[0.975, 0.975, 0.90]}
-        renderOrder={6}
-      >
-        <meshBasicMaterial
-          color={isCad ? rimHex : coreHex}
-          toneMapped={false}
-        />
+      {/* Razor-sharp luminous front micro-LED face (exact 1:1 XY alignment, zero seams!) */}
+      <mesh geometry={geometry} position={[0, 0, -0.002]} scale={[1, 1, 0.82]} renderOrder={6}>
+        <meshBasicMaterial color={isCad ? rimHex : coreHex} toneMapped={false} />
       </mesh>
-      {/* Tight, crisp optical halo in Studio mode (zero muddy bleed) */}
-      {!isCad && (
-        <mesh
-          geometry={geometry}
-          position={[0, 0, -0.007]}
-          scale={[1.055, 1.045, 0.30]}
-          renderOrder={7}
-        >
+      {/* True concentric soft optical halo in Studio mode (zero radial offset!) */}
+      {!isCad && haloGeometry && (
+        <mesh geometry={haloGeometry} position={[0, 0, -0.004]} renderOrder={7}>
           <meshBasicMaterial
             color={colorHex}
             transparent
-            opacity={0.16 * brightness}
+            opacity={0.22 * brightness}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
             toneMapped={false}
@@ -268,8 +249,7 @@ const GlyphSegmentMesh: React.FC<{
 
 /**
  * Nothing Phone (2)/(3)-inspired precision segmented LED Glyph Interface & Circular Dot-Matrix cluster.
- * Strictly respects camera island + auxiliary sensor exclusion bounds across all 5 layouts
- * so LED bars never clash with lenses, flash, LiDAR, or the SoC die.
+ * Centers C-ring / Iconic Matrix cleanly around the Pear logo while respecting camera & sensor bounds.
  */
 const GlyphLedInterface: React.FC<{
   style: GlyphStyleId;
@@ -278,10 +258,10 @@ const GlyphLedInterface: React.FC<{
   w: number;
   h: number;
   z: number;
+  emblemY: number;
   island: ComputedPhone['cameraIsland'];
-  wirelessPart?: PartPlacement;
   isCad: boolean;
-}> = ({ style, colorHex, brightness, w, h, z, island, wirelessPart, isCad }) => {
+}> = ({ style, colorHex, brightness, w, h, z, emblemY, island, isCad }) => {
   // Compute strict outer exclusion box covering the camera island AND all active aux sensors
   const auxPts = [
     island.flashPos,
@@ -307,58 +287,58 @@ const GlyphLedInterface: React.FC<{
     exclMaxY = Math.max(exclMaxY, pt.y * MM_SCALE + 0.24);
   }
 
-  // Center wireless-coil ring sizing & guaranteed clearance below camera zone
-  const coilY = wirelessPart ? wirelessPart.box.y * MM_SCALE : -h * 0.08;
-  const maxCoilR = Math.min(w * 0.30, 1.98);
-  const rawCoilR = wirelessPart ? (wirelessPart.box.w * MM_SCALE) * 0.47 : w * 0.27;
-  const coilR = Math.min(maxCoilR, Math.max(1.36, rawCoilR));
-  const safeCoilY = Math.min(coilY, exclMinY - coilR - 0.56);
+  // Always center Glyph C-ring / Iconic Matrix concentrically around the rear Pear logo!
+  const ringCenterY = emblemY;
+  const desiredRingR = Math.min(w * 0.295, 1.88);
+  const maxSafeRingR = Math.max(1.24, exclMinY - ringCenterY - 0.34);
+  const coilR = Math.min(desiredRingR, maxSafeRingR);
 
   // Bottom USB-C segmented vertical charging progress bar (5 crisp micro-LED ticks + bottom dot)
-  const barBottomY = -h / 2 + 0.90;
-  const barTopY = Math.min(safeCoilY - coilR - 0.40, -h * 0.24);
-  const segAreaH = Math.max(0.76, Math.min(1.44, barTopY - barBottomY));
-  const bottomDotY = -h / 2 + 0.62;
+  const barBottomY = -h / 2 + 0.94;
+  const barTopY = Math.min(ringCenterY - coilR - 0.44, -h * 0.23);
+  const segAreaH = Math.max(0.74, Math.min(1.42, barTopY - barBottomY));
+  const bottomDotY = -h / 2 + 0.64;
 
-  // Sleek precision diffuser width (authentic Phone (2)/(3) micro-LED diffuser proportion)
-  const stripW = 0.098;
-  const stripD = 0.022;
+  // Sleek precision diffuser width & concentric soft bloom halo width
+  const stripW = 0.088;
+  const haloW = stripW + 0.068;
+  const stripD = 0.018;
+  const haloD = 0.008;
 
-  // Camera-underbar width & placement strictly below island with 3.6mm clearance
+  // Camera-underbar width & placement strictly below island with clean clearance
+  const isWidePlateau = island.style === 'pill-visor' || island.style === 'rear-screen';
   const underCamBarW = Math.min(
-    w * 0.52,
-    island.style === 'full-visor' ? w * 0.50 : Math.max(1.05, island.w * MM_SCALE * 0.80)
+    w * 0.50,
+    isWidePlateau ? w * 0.48 : Math.max(1.0, island.w * MM_SCALE * 0.78)
   );
   const underCamBarX =
-    island.style === 'full-visor' || island.style === 'circular-deco' ? 0 : islandCx;
+    isWidePlateau || island.style === 'circular-deco' ? 0 : islandCx;
   const underCamBarY = exclMinY - 0.34;
+  const hasRoomForUnderBar = underCamBarY > ringCenterY + coilR + 0.28;
 
   // Upper-right circular Glyph Dot-Matrix cluster (Nothing Phone (3) inspired!) when clear of cameras
-  // Note: rear faces -Z, so visual upper-right on the back is -X in phone coordinates!
-  const dotMatrixR = 0.62;
+  const dotMatrixR = 0.58;
   const dotMatrixX = -w / 2 + dotMatrixR + 0.48;
-  const dotMatrixY = Math.min(h / 2 - dotMatrixR - 0.52, exclMaxY - dotMatrixR - 0.06);
+  const dotMatrixY = Math.min(h / 2 - dotMatrixR - 0.54, exclMaxY - dotMatrixR - 0.06);
   const hasRoomForDotMatrix =
-    island.style !== 'full-visor' &&
+    !isWidePlateau &&
     island.style !== 'circular-deco' &&
     dotMatrixX + dotMatrixR < exclMinX - 0.34 &&
-    dotMatrixY - dotMatrixR > safeCoilY + coilR + 0.26;
+    dotMatrixY - dotMatrixR > ringCenterY + coilR + 0.28;
 
   // Subtle vertical status accent pill below the dot matrix when room allows
-  const rightAccentH = 0.62;
-  const rightAccentY = dotMatrixY - dotMatrixR - 0.52;
+  const rightAccentH = 0.58;
+  const rightAccentY = dotMatrixY - dotMatrixR - 0.50;
   const hasRoomForRightAccent =
-    hasRoomForDotMatrix && rightAccentY - rightAccentH / 2 > safeCoilY + coilR + 0.24;
+    hasRoomForDotMatrix && rightAccentY - rightAccentH / 2 > ringCenterY + coilR + 0.26;
 
   // 5x5 circular-masked micro-LED dot coordinates for the Nothing Phone (3) Glyph Matrix disc
   const dotMatrixCoords = useMemo(() => {
     const pts: { x: number; y: number; active: boolean }[] = [];
-    const spacing = 0.165;
+    const spacing = 0.155;
     for (let gx = -2; gx <= 2; gx++) {
       for (let gy = -2; gy <= 2; gy++) {
-        // Clip the 4 extreme corners so dots form a crisp circular 21-LED matrix
         if (Math.abs(gx) === 2 && Math.abs(gy) === 2) continue;
-        // Iconic subtle "glyph ring + center dot" lighting pattern
         const dist = Math.hypot(gx, gy);
         const lit = dist < 0.2 || (dist >= 1.35 && dist <= 2.25);
         pts.push({ x: gx * spacing, y: gy * spacing, active: lit });
@@ -373,82 +353,60 @@ const GlyphLedInterface: React.FC<{
       list.push(g);
       return g;
     };
+    const makeArcPair = (r: number, a0: number, a1: number, width: number, segs: number) => ({
+      core: track(createArcPillGeometry(r, a0, a1, width, stripD, segs)),
+      halo: track(createArcPillGeometry(r, a0, a1, width + 0.068, haloD, segs)),
+    });
+    const makePillPair = (pw: number, ph: number) => ({
+      core: track(createPillSlabGeometry(pw, ph, stripD, 0.004, 2)),
+      halo: track(createPillSlabGeometry(pw + 0.068, ph + 0.068, haloD, 0.002, 2)),
+    });
 
-    // Minimal C-ring: 2 ultra-clean crisp frosted arcs framing the center coil
-    const minimalTopArc = track(
-      createArcPillGeometry(coilR, Math.PI * 0.10, Math.PI * 0.90, stripW, stripD, 40)
-    );
-    const minimalBotArc = track(
-      createArcPillGeometry(coilR, Math.PI * 1.10, Math.PI * 1.90, stripW, stripD, 40)
-    );
+    // Minimal C-ring: 2 ultra-clean frosted arcs framing the Pear logo concentrically
+    const minimalTop = makeArcPair(coilR, Math.PI * 0.10, Math.PI * 0.90, stripW, 44);
+    const minimalBot = makeArcPair(coilR, Math.PI * 1.10, Math.PI * 1.90, stripW, 44);
 
-    // Authentic Nothing Phone (2)/(3) segmented 5-piece coil halo (crisp rhythmic gaps)
-    const matrixArc1 = track(
-      createArcPillGeometry(coilR, Math.PI * 0.06, Math.PI * 0.52, stripW, stripD, 30)
-    );
-    const matrixArc2 = track(
-      createArcPillGeometry(coilR, Math.PI * 0.60, Math.PI * 0.96, stripW, stripD, 24)
-    );
-    const matrixArc3 = track(
-      createArcPillGeometry(coilR, Math.PI * 1.06, Math.PI * 1.48, stripW, stripD, 28)
-    );
-    const matrixArc4 = track(
-      createArcPillGeometry(coilR, Math.PI * 1.58, Math.PI * 1.84, stripW, stripD, 20)
-    );
-    // Signature tiny notification pill dot at the coil gap
-    const matrixArcDot = track(
-      createArcPillGeometry(coilR, Math.PI * 1.92, Math.PI * 1.97, stripW, stripD, 8)
-    );
+    // Authentic Nothing Phone (2)/(3) segmented 5-piece halo concentrically framing the Pear logo
+    const matrixArcs = [
+      makeArcPair(coilR, Math.PI * 0.06, Math.PI * 0.50, stripW, 32),
+      makeArcPair(coilR, Math.PI * 0.59, Math.PI * 0.95, stripW, 26),
+      makeArcPair(coilR, Math.PI * 1.06, Math.PI * 1.48, stripW, 30),
+      makeArcPair(coilR, Math.PI * 1.58, Math.PI * 1.84, stripW, 22),
+      makeArcPair(coilR, Math.PI * 1.92, Math.PI * 1.97, stripW, 10),
+    ];
 
     // Circular-deco camera lower halo arc strictly outside circular bezel
     const circularHaloR = islandHalfW + 0.28;
-    const circularCamArc = track(
-      createArcPillGeometry(
-        circularHaloR,
-        Math.PI * 1.18,
-        Math.PI * 1.82,
-        stripW * 0.92,
-        stripD,
-        36
-      )
+    const circularCam = makeArcPair(
+      circularHaloR,
+      Math.PI * 1.20,
+      Math.PI * 1.80,
+      stripW * 0.92,
+      38
     );
 
-    // Straight precision pill strips (zero diagonal SoC clash!)
-    const underCamBar = track(
-      createPillSlabGeometry(underCamBarW, stripW * 0.92, stripD, 0.004, 2)
-    );
-    const rightAccentBar = track(
-      createPillSlabGeometry(stripW * 0.92, rightAccentH, stripD, 0.004, 2)
-    );
+    const underCamBar = makePillPair(underCamBarW, stripW * 0.92);
+    const rightAccentBar = makePillPair(stripW * 0.92, rightAccentH);
 
     // 5-tick segmented bottom USB-C charging progress bar
     const tickH = Math.max(0.11, (segAreaH - 4 * 0.075) / 5);
-    const chargeTick = track(
-      createPillSlabGeometry(stripW * 0.92, tickH, stripD, 0.004, 2)
-    );
-    const bottomDot = track(
-      createPillSlabGeometry(stripW * 1.15, stripW * 1.15, stripD, 0.004, 2)
-    );
+    const chargeTick = makePillPair(stripW * 0.92, tickH);
+    const bottomDot = makePillPair(stripW * 1.18, stripW * 1.18);
 
     // Cyber telemetry bars strictly below camera exclusion zone
-    const cyberLongH = Math.max(1.2, Math.min(h * 0.24, safeCoilY + coilR - (barBottomY + 0.4)));
-    const cyberLongBar = track(
-      createPillSlabGeometry(stripW * 0.86, cyberLongH, stripD, 0.004, 2)
+    const cyberLongH = Math.max(
+      1.15,
+      Math.min(h * 0.24, ringCenterY + coilR - (barBottomY + 0.42))
     );
-    const cyberShortBar = track(
-      createPillSlabGeometry(stripW * 0.86, 0.85, stripD, 0.004, 2)
-    );
+    const cyberLongBar = makePillPair(stripW * 0.88, cyberLongH);
+    const cyberShortBar = makePillPair(stripW * 0.88, 0.82);
 
     return {
       list,
-      minimalTopArc,
-      minimalBotArc,
-      matrixArc1,
-      matrixArc2,
-      matrixArc3,
-      matrixArc4,
-      matrixArcDot,
-      circularCamArc,
+      minimalTop,
+      minimalBot,
+      matrixArcs,
+      circularCam,
       underCamBar,
       rightAccentBar,
       chargeTick,
@@ -458,7 +416,7 @@ const GlyphLedInterface: React.FC<{
       cyberLongH,
       cyberShortBar,
     };
-  }, [coilR, islandHalfW, underCamBarW, rightAccentH, segAreaH, h, safeCoilY, barBottomY]);
+  }, [coilR, islandHalfW, underCamBarW, rightAccentH, segAreaH, h, ringCenterY, barBottomY, haloW]);
 
   useEffect(() => {
     return () => {
@@ -468,7 +426,6 @@ const GlyphLedInterface: React.FC<{
 
   if (style === 'none') return null;
 
-  // Render crisp 5-segment bottom USB-C charging progress bar + dot
   const renderBottomProgress = () => {
     const step = geoms.tickH + 0.075;
     const baseY = barBottomY + geoms.tickH / 2;
@@ -477,7 +434,8 @@ const GlyphLedInterface: React.FC<{
         {[0, 1, 2, 3, 4].map((idx) => (
           <GlyphSegmentMesh
             key={`chg-${idx}`}
-            geometry={geoms.chargeTick}
+            geometry={geoms.chargeTick.core}
+            haloGeometry={geoms.chargeTick.halo}
             position={[0, baseY + idx * step, 0]}
             colorHex={colorHex}
             brightness={brightness}
@@ -485,7 +443,8 @@ const GlyphLedInterface: React.FC<{
           />
         ))}
         <GlyphSegmentMesh
-          geometry={geoms.bottomDot}
+          geometry={geoms.bottomDot.core}
+          haloGeometry={geoms.bottomDot.halo}
           position={[0, bottomDotY, 0]}
           colorHex={colorHex}
           brightness={brightness}
@@ -497,8 +456,8 @@ const GlyphLedInterface: React.FC<{
 
   const dotCoreHex = useMemo(() => {
     const base = new THREE.Color(colorHex || '#f0f9ff');
-    const lumScale = 0.6 + 0.4 * Math.max(0.2, Math.min(1, brightness));
-    return `#${base.lerp(new THREE.Color('#ffffff'), 0.7).multiplyScalar(lumScale).getHexString()}`;
+    const lumScale = 0.65 + 0.35 * Math.max(0.25, Math.min(1, brightness));
+    return `#${base.lerp(new THREE.Color('#ffffff'), 0.76).multiplyScalar(lumScale).getHexString()}`;
   }, [colorHex, brightness]);
 
   return (
@@ -506,15 +465,17 @@ const GlyphLedInterface: React.FC<{
       {style === 'minimal-ring' && (
         <>
           <GlyphSegmentMesh
-            geometry={geoms.minimalTopArc}
-            position={[0, safeCoilY, 0]}
+            geometry={geoms.minimalTop.core}
+            haloGeometry={geoms.minimalTop.halo}
+            position={[0, ringCenterY, 0]}
             colorHex={colorHex}
             brightness={brightness}
             isCad={isCad}
           />
           <GlyphSegmentMesh
-            geometry={geoms.minimalBotArc}
-            position={[0, safeCoilY, 0]}
+            geometry={geoms.minimalBot.core}
+            haloGeometry={geoms.minimalBot.halo}
+            position={[0, ringCenterY, 0]}
             colorHex={colorHex}
             brightness={brightness}
             isCad={isCad}
@@ -525,18 +486,13 @@ const GlyphLedInterface: React.FC<{
 
       {style === 'nothing-matrix' && (
         <>
-          {/* Authentic 5-segment Nothing C-ring around wireless coil */}
-          {[
-            geoms.matrixArc1,
-            geoms.matrixArc2,
-            geoms.matrixArc3,
-            geoms.matrixArc4,
-            geoms.matrixArcDot,
-          ].map((arcG, idx) => (
+          {/* Authentic 5-segment Nothing C-ring centered concentrically around the Pear logo */}
+          {geoms.matrixArcs.map((pair, idx) => (
             <GlyphSegmentMesh
               key={`m-arc-${idx}`}
-              geometry={arcG}
-              position={[0, safeCoilY, 0]}
+              geometry={pair.core}
+              haloGeometry={pair.halo}
+              position={[0, ringCenterY, 0]}
               colorHex={colorHex}
               brightness={brightness}
               isCad={isCad}
@@ -545,51 +501,86 @@ const GlyphLedInterface: React.FC<{
 
           {/* Camera-perimeter accent strictly outside exclusion bounds */}
           {island.style === 'circular-deco' ? (
-            <GlyphSegmentMesh
-              geometry={geoms.circularCamArc}
-              position={[islandCx, islandCy, 0]}
-              colorHex={colorHex}
-              brightness={brightness}
-              isCad={isCad}
-            />
+            islandCy - (islandHalfW + 0.28) > ringCenterY + coilR + 0.22 && (
+              <GlyphSegmentMesh
+                geometry={geoms.circularCam.core}
+                haloGeometry={geoms.circularCam.halo}
+                position={[islandCx, islandCy, 0]}
+                colorHex={colorHex}
+                brightness={brightness}
+                isCad={isCad}
+              />
+            )
           ) : (
-            <GlyphSegmentMesh
-              geometry={geoms.underCamBar}
-              position={[underCamBarX, underCamBarY, 0]}
-              colorHex={colorHex}
-              brightness={brightness}
-              isCad={isCad}
-            />
+            hasRoomForUnderBar && (
+              <GlyphSegmentMesh
+                geometry={geoms.underCamBar.core}
+                haloGeometry={geoms.underCamBar.halo}
+                position={[underCamBarX, underCamBarY, 0]}
+                colorHex={colorHex}
+                brightness={brightness}
+                isCad={isCad}
+              />
+            )
           )}
 
-          {/* Authentic Nothing Phone (3) Upper-Right Circular Dot-Matrix LED Cluster */}
+          {/* Sleek Frosted Circular Dot-Matrix LED Cluster (Nothing Phone (3) inspired, zero harsh black disc!) */}
           {hasRoomForDotMatrix && (
             <group position={[dotMatrixX, dotMatrixY, 0]}>
-              {/* Dark circular bezel disc */}
-              <mesh position={[0, 0, 0.01]} rotation={[0, Math.PI, 0]} renderOrder={4}>
-                <circleGeometry args={[dotMatrixR, 36]} />
-                <meshStandardMaterial color="#0d111a" roughness={0.35} metalness={0.45} />
+              {/* Subtle translucent frosted glass aperture disc */}
+              <mesh position={[0, 0, 0.006]} rotation={[0, Math.PI, 0]} renderOrder={4}>
+                <circleGeometry args={[dotMatrixR, 40]} />
+                <meshStandardMaterial
+                  color="#94a3b8"
+                  roughness={0.28}
+                  metalness={0.18}
+                  transparent
+                  opacity={0.22}
+                  depthWrite={false}
+                />
               </mesh>
-              {/* Subtle chamfered metallic hairline border ring */}
-              <mesh position={[0, 0, 0.004]} renderOrder={5}>
-                <torusGeometry args={[dotMatrixR, 0.016, 10, 36]} />
-                <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.28} />
+              {/* Whisper-thin frosted satin perimeter ring */}
+              <mesh position={[0, 0, 0.003]} renderOrder={5}>
+                <torusGeometry args={[dotMatrixR, 0.012, 10, 40]} />
+                <meshStandardMaterial
+                  color="#e2e8f0"
+                  metalness={0.5}
+                  roughness={0.26}
+                  transparent
+                  opacity={0.55}
+                />
               </mesh>
-              {/* 21 micro-LED dots arranged in a crisp circular matrix */}
+              {/* 21 crisp micro-LED dots arranged in a circular matrix with soft additive halos */}
               {dotMatrixCoords.map((pt, idx) => (
-                <mesh
-                  key={`dm-${idx}`}
-                  position={[pt.x, pt.y, -0.004]}
-                  rotation={[0, Math.PI, 0]}
-                  renderOrder={6}
-                >
-                  <circleGeometry args={[pt.active ? 0.044 : 0.032, 12]} />
-                  {pt.active ? (
-                    <meshBasicMaterial color={isCad ? colorHex : dotCoreHex} toneMapped={false} />
-                  ) : (
-                    <meshStandardMaterial color="#1e293b" roughness={0.6} metalness={0.2} />
+                <group key={`dm-${idx}`} position={[pt.x, pt.y, 0]}>
+                  <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]} renderOrder={6}>
+                    <circleGeometry args={[pt.active ? 0.042 : 0.026, 14]} />
+                    {pt.active ? (
+                      <meshBasicMaterial color={isCad ? colorHex : dotCoreHex} toneMapped={false} />
+                    ) : (
+                      <meshStandardMaterial
+                        color="#cbd5e1"
+                        roughness={0.4}
+                        transparent
+                        opacity={0.28}
+                        depthWrite={false}
+                      />
+                    )}
+                  </mesh>
+                  {pt.active && !isCad && (
+                    <mesh position={[0, 0, -0.004]} rotation={[0, Math.PI, 0]} renderOrder={7}>
+                      <circleGeometry args={[0.072, 14]} />
+                      <meshBasicMaterial
+                        color={colorHex}
+                        transparent
+                        opacity={0.26 * brightness}
+                        blending={THREE.AdditiveBlending}
+                        depthWrite={false}
+                        toneMapped={false}
+                      />
+                    </mesh>
                   )}
-                </mesh>
+                </group>
               ))}
             </group>
           )}
@@ -597,7 +588,8 @@ const GlyphLedInterface: React.FC<{
           {/* Short vertical status pill below the circular dot-matrix */}
           {hasRoomForRightAccent && (
             <GlyphSegmentMesh
-              geometry={geoms.rightAccentBar}
+              geometry={geoms.rightAccentBar.core}
+              haloGeometry={geoms.rightAccentBar.halo}
               position={[dotMatrixX, rightAccentY, 0]}
               colorHex={colorHex}
               brightness={brightness}
@@ -615,10 +607,11 @@ const GlyphLedInterface: React.FC<{
           {[-1, 1].map((side) => (
             <group key={`cyber-${side}`}>
               <GlyphSegmentMesh
-                geometry={geoms.cyberLongBar}
+                geometry={geoms.cyberLongBar.core}
+                haloGeometry={geoms.cyberLongBar.halo}
                 position={[
                   side * (w / 2 - 0.56),
-                  Math.min(exclMinY - 0.5 - geoms.cyberLongH / 2, safeCoilY + 0.15),
+                  Math.min(exclMinY - 0.5 - geoms.cyberLongH / 2, ringCenterY + 0.15),
                   0,
                 ]}
                 colorHex={colorHex}
@@ -626,7 +619,8 @@ const GlyphLedInterface: React.FC<{
                 isCad={isCad}
               />
               <GlyphSegmentMesh
-                geometry={geoms.cyberShortBar}
+                geometry={geoms.cyberShortBar.core}
+                haloGeometry={geoms.cyberShortBar.halo}
                 position={[side * (w / 2 - 0.56), -h / 2 + 1.45, 0]}
                 colorHex={colorHex}
                 brightness={brightness}
@@ -636,7 +630,8 @@ const GlyphLedInterface: React.FC<{
           ))}
           {/* Clean horizontal accent bar strictly below camera island */}
           <GlyphSegmentMesh
-            geometry={geoms.underCamBar}
+            geometry={geoms.underCamBar.core}
+            haloGeometry={geoms.underCamBar.halo}
             position={[underCamBarX, underCamBarY, 0]}
             colorHex={colorHex}
             brightness={brightness}
@@ -660,6 +655,7 @@ const PrecisionCameraLens: React.FC<{
   localBaseZ: number;
   isMain: boolean;
   isPeriscope: boolean;
+  flushGlassMode?: boolean;
   isCad: boolean;
   isDark: boolean;
   frameColor: string;
@@ -671,16 +667,17 @@ const PrecisionCameraLens: React.FC<{
   localBaseZ,
   isMain,
   isPeriscope,
+  flushGlassMode = false,
   isCad,
   isDark,
   frameColor,
   edgeColor,
 }) => {
-  const effectiveOuterR = Math.max(lensR, outerRingR);
+  const effectiveOuterR = flushGlassMode ? lensR : Math.max(lensR, outerRingR);
   const outerBezelR = effectiveOuterR + 0.072;
   const bezelInnerR = effectiveOuterR * 0.90;
   const opticalInnerR = lensR * 0.90;
-  const hasStepDownFiller = effectiveOuterR > lensR + 0.025;
+  const hasStepDownFiller = !flushGlassMode && effectiveOuterR > lensR + 0.025;
 
   const machinedRingGeom = useMemo(
     () => createMachinedLensRingGeometry(bezelInnerR, outerBezelR, turretHeight, 0.019),
@@ -756,30 +753,158 @@ const PrecisionCameraLens: React.FC<{
 
   const frontLipZ = localBaseZ - turretHeight;
 
+  // Dedicated Pixel 11-style FLUSH All-Glass optical renderer:
+  // Zero protruding outer metallic ring, yet every optical element (recessed optical chamber, chamfered
+  // micro-aperture catchlight, multi-stepped iris rings, deep sapphire AR dome, and periscope prism)
+  // gleams vividly right beneath the piano-black obsidian glass surface!
+  if (flushGlassMode) {
+    return (
+      <group>
+        {/* 1. Deep piano-black optical cavity well cleanly flush on the -Z obsidian glass face */}
+        <mesh position={[0, 0, localBaseZ - 0.003]} rotation={[0, Math.PI, 0]}>
+          <circleGeometry args={[opticalInnerR * 1.04, 48]} />
+          <meshStandardMaterial color="#010204" roughness={0.28} metalness={0.18} />
+        </mesh>
+
+        {/* 2. Subtle dark-anodized precision optical aperture chamfer (catches crisp studio rim light) */}
+        <mesh position={[0, 0, localBaseZ - 0.005]}>
+          <torusGeometry args={[opticalInnerR * 1.02, 0.010, 12, 48]} />
+          <meshStandardMaterial color="#273142" metalness={0.86} roughness={0.22} />
+        </mesh>
+
+        {/* 3. Internal optical detail: folded periscope prism OR multi-element circular aperture & AR sapphire core */}
+        {isPeriscope ? (
+          <group position={[0, 0, localBaseZ - 0.007]}>
+            {/* Recessed gunmetal rectangular prism shield */}
+            <mesh position={[0, 0, 0]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[lensR * 1.18, lensR * 0.90]} />
+              <meshStandardMaterial color="#121926" metalness={0.78} roughness={0.26} />
+            </mesh>
+            {/* Machined metallic inner prism bezel */}
+            <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[lensR * 1.03, lensR * 0.76]} />
+              <meshStandardMaterial color="#3c4f6b" metalness={0.9} roughness={0.18} />
+            </mesh>
+            {/* Deep multi-coated sapphire folded prism optical glass */}
+            <mesh position={[0, 0, -0.005]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[lensR * 0.90, lensR * 0.64]} />
+              <meshPhysicalMaterial
+                color="#093b6b"
+                metalness={0.22}
+                roughness={0.02}
+                clearcoat={1}
+                clearcoatRoughness={0.02}
+                iridescence={1.0}
+                iridescenceIOR={1.45}
+                iridescenceThicknessRange={[180, 460]}
+              />
+            </mesh>
+            {/* Subtle diagonal prism internal mirror reflection */}
+            <mesh position={[lensR * 0.14, 0, -0.007]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[lensR * 0.24, lensR * 0.54]} />
+              <meshBasicMaterial color="#38bdf8" transparent opacity={0.26} depthWrite={false} />
+            </mesh>
+          </group>
+        ) : (
+          <group>
+            {/* Stepped matte-charcoal internal optical baffle ring */}
+            <mesh position={[0, 0, localBaseZ - 0.006]}>
+              <torusGeometry args={[lensR * 0.78, 0.014, 12, 44]} />
+              <meshStandardMaterial color="#1b2433" metalness={0.78} roughness={0.26} />
+            </mesh>
+            {/* Machined metallic aperture iris ring */}
+            <mesh position={[0, 0, localBaseZ - 0.008]}>
+              <torusGeometry args={[lensR * (isMain ? 0.54 : 0.48), 0.015, 12, 40]} />
+              <meshStandardMaterial color="#364a68" metalness={0.86} roughness={0.2} />
+            </mesh>
+            {/* Deep sapphire-cyan/violet AR-coated internal lens meniscus */}
+            <mesh position={[0, 0, localBaseZ - 0.009]} rotation={[0, Math.PI, 0]}>
+              <circleGeometry args={[lensR * (isMain ? 0.47 : 0.41), 40]} />
+              <meshPhysicalMaterial
+                color="#07315c"
+                metalness={0.18}
+                roughness={0.02}
+                clearcoat={1}
+                clearcoatRoughness={0.02}
+                iridescence={1.0}
+                iridescenceIOR={1.48}
+                iridescenceThicknessRange={[200, 480]}
+              />
+            </mesh>
+            {/* Inner AR-coated cyan micro-ring */}
+            <mesh position={[0, 0, localBaseZ - 0.011]}>
+              <torusGeometry args={[lensR * 0.30, 0.007, 8, 32]} />
+              <meshStandardMaterial color="#1d5f8a" metalness={0.75} roughness={0.18} />
+            </mesh>
+            {/* Deep jet-black central optical pupil */}
+            <mesh position={[0, 0, localBaseZ - 0.012]} rotation={[0, Math.PI, 0]}>
+              <circleGeometry args={[lensR * 0.19, 28]} />
+              <meshStandardMaterial color="#01040a" roughness={0.14} metalness={0.25} />
+            </mesh>
+            {/* Dual off-center sapphire specular glints (gives realistic curved multi-element lens depth!) */}
+            <mesh
+              position={[lensR * 0.19, lensR * 0.19, localBaseZ - 0.014]}
+              rotation={[0, Math.PI, 0]}
+            >
+              <circleGeometry args={[Math.max(0.024, lensR * 0.08), 16]} />
+              <meshBasicMaterial color="#e0f2fe" transparent opacity={0.62} depthWrite={false} />
+            </mesh>
+            <mesh
+              position={[-lensR * 0.16, -lensR * 0.17, localBaseZ - 0.014]}
+              rotation={[0, Math.PI, 0]}
+            >
+              <circleGeometry args={[Math.max(0.015, lensR * 0.045), 14]} />
+              <meshBasicMaterial color="#38bdf8" transparent opacity={0.42} depthWrite={false} />
+            </mesh>
+          </group>
+        )}
+
+        {/* 4. Ultra-subtle flush sapphire AR top glaze */}
+        <mesh position={[0, 0, localBaseZ - 0.015]} rotation={[0, Math.PI, 0]}>
+          <circleGeometry args={[opticalInnerR * 0.99, 44]} />
+          <meshPhysicalMaterial
+            color="#0b3454"
+            metalness={0.05}
+            roughness={0.03}
+            clearcoat={0.5}
+            clearcoatRoughness={0.04}
+            transparent
+            opacity={0.18}
+            iridescence={0.85}
+            iridescenceIOR={1.42}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+    );
+  }
+
   return (
     <group>
-      {/* 1. CNC-machined outer metallic lens bezel (uses standardized outerRingR when uniformLensRings is ON) */}
-      <mesh geometry={machinedRingGeom} position={[0, 0, localBaseZ]} castShadow={!isCad}>
-        <meshStandardMaterial
-          color={isCad ? (isDark ? '#64748b' : '#94a3b8') : frameColor}
-          metalness={isCad ? 0.25 : 0.92}
-          roughness={isCad ? 0.58 : 0.18}
-        />
-        {isCad && (
-          <CadOutline
-            geometry={machinedRingGeom}
-            color={edgeColor}
-            threshold={34}
-            opacity={0.85}
+      {/* 1. CNC-machined outer metallic lens bezel (omitted in Flush All-Glass mode so glass bar sits seamlessly flush!) */}
+      {!flushGlassMode && (
+        <mesh geometry={machinedRingGeom} position={[0, 0, localBaseZ]} castShadow={!isCad}>
+          <meshStandardMaterial
+            color={isCad ? (isDark ? '#64748b' : '#94a3b8') : frameColor}
+            metalness={isCad ? 0.25 : 0.92}
+            roughness={isCad ? 0.58 : 0.18}
           />
-        )}
-      </mesh>
+          {isCad && (
+            <CadOutline
+              geometry={machinedRingGeom}
+              color={edgeColor}
+              threshold={34}
+              opacity={0.85}
+            />
+          )}
+        </mesh>
+      )}
 
       {/* 2. Deep matte black optical backplane disc cleanly behind stepped barrel (zero Z-fighting) */}
       <mesh position={[0, 0, localBaseZ - turretHeight * 0.06]} rotation={[0, Math.PI, 0]}>
-        <circleGeometry args={[bezelInnerR * 0.98, 44]} />
+        <circleGeometry args={[flushGlassMode ? opticalInnerR * 1.02 : bezelInnerR * 0.98, 44]} />
         <meshStandardMaterial
-          color="#030508"
+          color="#020407"
           roughness={0.55}
           metalness={0.1}
           polygonOffset
@@ -891,15 +1016,26 @@ const PrecisionCameraLens: React.FC<{
         </group>
       )}
 
-      {/* 5. Flush sapphire cover-glass perimeter seal micro-ring (XY plane, facing -Z) */}
-      <mesh position={[0, 0, frontLipZ + 0.009]}>
-        <torusGeometry args={[bezelInnerR * 0.985, 0.006, 10, 44]} />
-        <meshStandardMaterial color="#151922" metalness={0.85} roughness={0.2} />
+      {/* 5. Flush sapphire cover-glass perimeter seal micro-ring (subtle dark optical edge in flush glass mode) */}
+      <mesh position={[0, 0, flushGlassMode ? frontLipZ + 0.002 : frontLipZ + 0.009]}>
+        <torusGeometry
+          args={[
+            flushGlassMode ? opticalInnerR * 1.01 : bezelInnerR * 0.985,
+            flushGlassMode ? 0.009 : 0.006,
+            10,
+            44,
+          ]}
+        />
+        <meshStandardMaterial
+          color={flushGlassMode ? '#1e2736' : '#151922'}
+          metalness={0.82}
+          roughness={0.22}
+        />
       </mesh>
 
       {/* 6. AR-coated sapphire optical lens element strictly sized to TRUE inner sensor lensR! */}
       {!isCad && (
-        <mesh geometry={trueLensDomeGeom} position={[0, 0, frontLipZ + 0.015]}>
+        <mesh geometry={trueLensDomeGeom} position={[0, 0, flushGlassMode ? frontLipZ + 0.005 : frontLipZ + 0.015]}>
           <meshPhysicalMaterial
             color="#0b3454"
             metalness={0.08}
@@ -908,7 +1044,7 @@ const PrecisionCameraLens: React.FC<{
             clearcoatRoughness={0.02}
             reflectivity={1}
             transparent
-            opacity={0.38}
+            opacity={flushGlassMode ? 0.44 : 0.38}
             iridescence={0.94}
             iridescenceIOR={1.4}
             iridescenceThicknessRange={[160, 420]}
@@ -1078,13 +1214,20 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   const island = computed.cameraIsland;
   const isFrameless = island.style === 'frameless-rings';
   const isCircular = island.style === 'circular-deco';
+  const isRearScreen = island.style === 'rear-screen';
+  const isWidePlateau = island.style === 'pill-visor' || isRearScreen;
   const hasBump = computed.cameraBumpMm > 0.15;
-  const showIslandPlateau =
-    !isFrameless && (hasBump || isCircular || island.style === 'full-visor');
-  const islandDepth = Math.max(
-    isCircular || island.style === 'full-visor' ? 0.075 : 0.058,
+  const showIslandPlateau = !isFrameless && (hasBump || isCircular || isWidePlateau);
+  const isAllGlassFlush =
+    !isCad && showIslandPlateau && config.cameraIslandFinish === 'all-glass';
+  const baseIslandDepth = Math.max(
+    isCircular || isWidePlateau ? 0.082 : 0.062,
     island.protrusionMm * MM_SCALE
   );
+  // In All-Glass mode, give the obsidian glass plateau a clean flush profile slightly proud of the body
+  const islandDepth = isAllGlassFlush ? baseIslandDepth + 0.036 : baseIslandDepth;
+  const allGlassRimWall = 0.068;
+  const allGlassRecess = 0.024;
 
   const islandGeom = useMemo(
     () =>
@@ -1098,16 +1241,67 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     [island.w, island.h, island.cornerRadiusMm, islandDepth]
   );
 
+  // CNC-machined hollow metallic perimeter rail matching phone frame material for All-Glass island
+  const islandMetalRimGeom = useMemo(
+    () =>
+      createIslandFrameGeometry(
+        island.w * MM_SCALE,
+        island.h * MM_SCALE,
+        island.cornerRadiusMm * MM_SCALE,
+        allGlassRimWall,
+        islandDepth
+      ),
+    [island.w, island.h, island.cornerRadiusMm, islandDepth]
+  );
+
+  // Recessed jet-black optical chamber backing seated inside the CNC metal rail
+  const islandGlassBackingGeom = useMemo(
+    () =>
+      createRoundedSlabGeometry(
+        Math.max(0.2, island.w * MM_SCALE - allGlassRimWall * 1.88),
+        Math.max(0.2, island.h * MM_SCALE - allGlassRimWall * 1.88),
+        Math.max(0.04, island.cornerRadiusMm * MM_SCALE - allGlassRimWall * 0.94),
+        Math.max(0.024, islandDepth - allGlassRecess),
+        0.008
+      ),
+    [island.w, island.h, island.cornerRadiusMm, islandDepth]
+  );
+
+  // Flush continuous optical cover-glass sheet seated cleanly inside the CNC metal rail
+  const islandGlassPaneGeom = useMemo(
+    () =>
+      createRoundedPlaneGeometry(
+        Math.max(0.2, island.w * MM_SCALE - allGlassRimWall * 1.86),
+        Math.max(0.2, island.h * MM_SCALE - allGlassRimWall * 1.86),
+        Math.max(0.04, island.cornerRadiusMm * MM_SCALE - allGlassRimWall * 0.93)
+      ),
+    [island.w, island.h, island.cornerRadiusMm]
+  );
+
   const islandCollarGeom = useMemo(
     () =>
       createRoundedSlabGeometry(
         island.w * MM_SCALE + 0.062,
         island.h * MM_SCALE + 0.062,
         island.cornerRadiusMm * MM_SCALE + 0.031,
-        Math.min(0.038, islandDepth * 0.52),
+        Math.min(0.042, islandDepth * 0.52),
         0.011
       ),
     [island.w, island.h, island.cornerRadiusMm, islandDepth]
+  );
+
+  // Bezel-less Xiaomi 17 Pro-style secondary Rear AMOLED display plane (zero black frame!)
+  const rsBox = island.rearScreenBox ?? null;
+  const rearScreenPlaneGeom = useMemo(
+    () =>
+      rsBox
+        ? createRoundedPlaneGeometry(
+            rsBox.w * MM_SCALE,
+            rsBox.h * MM_SCALE,
+            rsBox.cornerRadiusMm * MM_SCALE
+          )
+        : null,
+    [rsBox?.w, rsBox?.h, rsBox?.cornerRadiusMm]
   );
 
   // Laser Autofocus stadium/pill optical window geometries
@@ -1181,7 +1375,11 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
       earpieceSlitGeom.dispose();
       backPanelGeom.dispose();
       islandGeom.dispose();
+      islandMetalRimGeom.dispose();
+      islandGlassBackingGeom.dispose();
+      islandGlassPaneGeom.dispose();
       islandCollarGeom.dispose();
+      rearScreenPlaneGeom?.dispose();
       laserAfBezelGeom.dispose();
       laserAfGlassGeom.dispose();
       powerBtnGeom.dispose();
@@ -1204,7 +1402,11 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     earpieceSlitGeom,
     backPanelGeom,
     islandGeom,
+    islandMetalRimGeom,
+    islandGlassBackingGeom,
+    islandGlassPaneGeom,
     islandCollarGeom,
+    rearScreenPlaneGeom,
     laserAfBezelGeom,
     laserAfGlassGeom,
     powerBtnGeom,
@@ -1240,12 +1442,27 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     ]
   );
 
+  const rearScreenTexture = useMemo(
+    () =>
+      rsBox
+        ? createRearScreenTexture(
+            accentColor,
+            config.wallpaperId,
+            rsBox.w / Math.max(1, rsBox.h)
+          )
+        : null,
+    [rsBox ? `${Math.round(rsBox.w)}x${Math.round(rsBox.h)}` : 'none', accentColor, config.wallpaperId]
+  );
+
+  useEffect(() => () => rearScreenTexture?.dispose(), [rearScreenTexture]);
+
   const backMaps = useMemo(
     () => createBackMaterialMaps(backOpt.textureKind, backColor),
     [backOpt.textureKind, backColor]
   );
 
   const brushedRailBump = useMemo(() => createBrushedMetalBumpMap(), []);
+  const opticalGlassSheenTexture = useMemo(() => createOpticalGlassSheenTexture(), []);
 
   const batteryTexture = useMemo(
     () =>
@@ -1286,6 +1503,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     [backMaps]
   );
   useEffect(() => () => brushedRailBump.dispose(), [brushedRailBump]);
+  useEffect(() => () => opticalGlassSheenTexture.dispose(), [opticalGlassSheenTexture]);
   useEffect(() => () => batteryTexture.dispose(), [batteryTexture]);
   useEffect(() => () => pcbTexture.dispose(), [pcbTexture]);
   useEffect(() => () => {
@@ -1302,8 +1520,10 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   const isShellTransparent = effectiveXray > 0.05;
   // CAD mode automatically enables No Screen front cutaway when unexploded so internals are unobstructed!
   const effectiveHideFront = hideFrontScreen || (isCad && explode < 0.08);
+  // In Guided Build before Step 5 (Screen), show realistic internal hardware through the open front even in Studio mode!
+  const isOpenFrontBuild = assemblyStage !== null && !hasDisplay;
   const showInternals =
-    isCad || isShellTransparent || explode > 0.02 || effectiveHideFront || isTransparentBack;
+    isCad || isShellTransparent || explode > 0.02 || effectiveHideFront || isTransparentBack || isOpenFrontBuild;
 
   const frontGlassZ = d / 2 - frontGlassDepth / 2 + 0.008 + explode * 4.7;
   const midplateZ = d / 2 - displayPanel.stackMm * MM_SCALE - 0.035 + explode * 0.8;
@@ -1327,13 +1547,31 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     Math.max(screenTopY + 0.026, (screenTopY + frameInnerTopY) / 2 + 0.008)
   );
 
+  const isPolishedSteel = frameOpt.id === 'stainless-steel';
+  const railSurfaceColor = isPolishedSteel
+    ? tintHex(frameColor, '#ffffff', 0.14)
+    : frameColor;
+
   const btnMatProps = isCad
     ? { color: isDark ? '#475569' : '#94a3b8', roughness: 0.72, metalness: 0.18 }
-    : {
-        color: frameColor,
-        metalness: Math.min(0.95, frameOpt.metalness + 0.06),
-        roughness: Math.max(0.16, frameOpt.roughness - 0.06),
-      };
+    : isPolishedSteel
+      ? {
+          color: railSurfaceColor,
+          metalness: 1.0,
+          roughness: 0.035,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          reflectivity: 1.0,
+          envMapIntensity: 1.9,
+        }
+      : {
+          color: frameColor,
+          metalness: Math.min(0.95, frameOpt.metalness + 0.06),
+          roughness: Math.max(0.16, frameOpt.roughness - 0.06),
+          clearcoat: 0.16,
+          clearcoatRoughness: 0.24,
+          envMapIntensity: 1.15,
+        };
 
   const antennaColor = isCad
     ? edgeColor
@@ -1366,7 +1604,6 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     : -1.18;
 
   const pcbPart = computed.parts.find((p) => p.category === 'pcb');
-  const wirelessPart = computed.parts.find((p) => p.category === 'wireless');
 
   // 4. ENGINE-SOLVED COLLISION-FREE REAR FLASH, LIDAR, LASER AF, TEMP SENSOR & MIC COORDS
   const getRearAuxPos = (pt: { x: number; y: number }): [number, number, number] => {
@@ -1376,7 +1613,9 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         ? Math.hypot(pt.x - island.x, pt.y - island.y) <= island.w / 2 - 0.7
         : Math.abs(pt.x - island.x) <= island.w / 2 - 0.5 &&
           Math.abs(pt.y - island.y) <= island.h / 2 - 0.5);
-    const zSurface = (insidePlateau ? islandOuterZ : backOuterZ) - 0.002;
+    const zSurface = insidePlateau
+      ? (isAllGlassFlush ? islandOuterZ + allGlassRecess : islandOuterZ) - 0.002
+      : backOuterZ - 0.002;
     return [pt.x * MM_SCALE, pt.y * MM_SCALE, zSurface];
   };
 
@@ -1386,7 +1625,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   const tempSensorWorldPos = island.tempSensorPos ? getRearAuxPos(island.tempSensorPos) : null;
   const micWorldPos = getRearAuxPos(island.micPos);
 
-  const emblemY = isCircular ? -h * 0.16 : 0.06;
+  const emblemY = 0.06;
   const emblemColor = useMemo(() => {
     const c = new THREE.Color(backColor);
     const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
@@ -1835,22 +2074,34 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           ? (px >= 0 ? -1 : 1) * Math.min((pw - lensDiam) * 0.38, 0.38)
           : 0;
 
-      const turretHeight =
-        isFrameless && hasBump ? Math.max(0.135, islandDepth + 0.035) : 0.112;
-      const worldRearFaceZ = showIslandPlateau ? islandOuterZ + 0.014 : backOuterZ + 0.014;
+      const turretHeight = isAllGlassFlush
+        ? 0.02
+        : isFrameless && hasBump
+          ? Math.max(0.135, islandDepth + 0.035)
+          : 0.112;
+      const worldRearFaceZ = isAllGlassFlush
+        ? islandOuterZ + allGlassRecess
+        : showIslandPlateau
+          ? islandOuterZ + 0.014
+          : backOuterZ + 0.014;
       const localBaseZ =
         explode > 0.02 ? -pd / 2 + 0.008 : worldRearFaceZ - pz;
 
-      // Ensure the internal camera housing box NEVER pokes past localBaseZ into the lens backplane/barrel (fixes CAD Z-fighting!)
-      const housingRearZ = Math.max(-pd / 2, localBaseZ + 0.022);
-      const housingFrontZ = pd / 2;
-      const housingDepth = Math.max(0.08, housingFrontZ - housingRearZ);
+      // Strictly clamp internal camera housing box inside the rear backplate when unexploded so it NEVER clips out the back!
+      const backInnerLocalZ = backPanelZ + backPanelDepth / 2 + 0.022 - pz;
+      const housingRearZ =
+        explode > 0.02
+          ? Math.max(-pd / 2, localBaseZ + 0.022)
+          : Math.max(-pd / 2, backInnerLocalZ, localBaseZ + 0.028);
+      const housingFrontZ = Math.min(pd / 2, d / 2 - displayPanel.stackMm * MM_SCALE - 0.05 - pz);
+      const housingDepth = Math.max(0.06, housingFrontZ - housingRearZ);
       const housingCenterZ = (housingFrontZ + housingRearZ) / 2;
 
       return (
         <group key={part.id} position={[px, py, pz]} {...interactiveProps}>
           {showInternals && (
             <group>
+              {/* Main CNC stainless-steel EMI camera sensor shield cage */}
               <CadBox
                 args={[pw, ph, housingDepth]}
                 position={[periBarrelOffsetX, 0, housingCenterZ]}
@@ -1865,36 +2116,79 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
                         ? isDark
                           ? '#134e4a'
                           : '#ccfbf1'
-                        : '#1b2028'
+                        : '#1d2430'
                   }
-                  roughness={isCad ? 0.72 : 0.35}
-                  metalness={isCad ? 0.15 : 0.72}
+                  roughness={isCad ? 0.72 : 0.34}
+                  metalness={isCad ? 0.15 : 0.76}
                 />
               </CadBox>
-              {/* Recessed metallic OIS actuator plate cleanly offset from housing rear face (zero coplanar Z-fight) */}
-              {explode > 0.02 && (
-                <mesh position={[0, 0, housingRearZ - 0.012]}>
-                  <boxGeometry args={[Math.min(pw * 0.84, lensDiam * 1.12), ph * 0.82, 0.018]} />
-                  <meshStandardMaterial color="#475569" metalness={0.82} roughness={0.28} />
-                </mesh>
-              )}
-              <mesh position={[periBarrelOffsetX, 0, pd / 2 + 0.014]}>
-                <boxGeometry args={[pw * 0.82, ph * 0.82, 0.020]} />
-                <meshStandardMaterial color="#334155" metalness={0.84} roughness={0.26} />
+
+              {/* Brushed stainless-steel EMI top frame trim + corner laser-weld tabs (front +Z & rear -Z) */}
+              <mesh position={[periBarrelOffsetX, 0, housingFrontZ + 0.008]}>
+                <boxGeometry args={[pw * 0.94, ph * 0.94, 0.014]} />
+                <meshStandardMaterial color="#8c98a9" metalness={0.88} roughness={0.24} />
               </mesh>
-              <mesh position={[periBarrelOffsetX, 0, pd / 2 + 0.029]}>
+              {/* Recessed dark CMOS sensor PCB substrate on front (+Z) face */}
+              <mesh position={[periBarrelOffsetX, 0, housingFrontZ + 0.017]}>
+                <boxGeometry args={[pw * 0.78, ph * 0.78, 0.008]} />
+                <meshStandardMaterial color="#0f2922" metalness={0.35} roughness={0.44} />
+              </mesh>
+              {/* Central gold/copper CMOS sensor die thermal pad & micro-capacitors on front (+Z) */}
+              <mesh position={[periBarrelOffsetX, 0, housingFrontZ + 0.023]}>
                 <boxGeometry args={[pw * 0.44, ph * 0.44, 0.008]} />
-                <meshStandardMaterial color="#b45309" metalness={0.78} roughness={0.3} />
+                <meshStandardMaterial color="#c48a3a" metalness={0.86} roughness={0.24} />
               </mesh>
-              {isPeri && (
-                <mesh position={[periBarrelOffsetX * 1.15, 0, housingCenterZ + 0.01]}>
-                  <boxGeometry args={[pw * 0.54, ph * 0.68, housingDepth * 0.72]} />
-                  <meshStandardMaterial color="#273244" metalness={0.76} roughness={0.3} />
+              {[-0.28, 0, 0.28].map((frac, idx) => (
+                <mesh
+                  key={`cam-smd-${idx}`}
+                  position={[periBarrelOffsetX + pw * frac, ph * 0.34, housingFrontZ + 0.023]}
+                >
+                  <boxGeometry args={[0.055, 0.032, 0.01]} />
+                  <meshStandardMaterial color="#e5c158" metalness={0.92} roughness={0.2} />
                 </mesh>
+              ))}
+
+              {/* Circular VCM / OIS voice-coil copper actuator ring (visible on exploded rear & front cutaway!) */}
+              <mesh position={[0, 0, housingFrontZ + 0.025]}>
+                <torusGeometry args={[Math.min(pw, ph) * 0.31, 0.024, 10, 32]} />
+                <meshStandardMaterial color="#b45309" metalness={0.86} roughness={0.26} />
+              </mesh>
+              {explode > 0.02 && (
+                <group position={[0, 0, housingRearZ - 0.010]}>
+                  <mesh>
+                    <boxGeometry args={[Math.min(pw * 0.86, lensDiam * 1.12), ph * 0.84, 0.016]} />
+                    <meshStandardMaterial color="#64748b" metalness={0.86} roughness={0.24} />
+                  </mesh>
+                  <mesh position={[0, 0, -0.01]}>
+                    <torusGeometry args={[Math.min(pw, ph) * 0.32, 0.022, 10, 32]} />
+                    <meshStandardMaterial color="#c26825" metalness={0.88} roughness={0.24} />
+                  </mesh>
+                </group>
               )}
-              <mesh position={[periBarrelOffsetX, -ph / 2 - 0.075, pd * 0.18]}>
-                <boxGeometry args={[Math.min(pw * 0.36, 0.40), 0.16, 0.022]} />
-                <meshStandardMaterial color="#d4af37" metalness={0.75} roughness={0.3} />
+
+              {/* Folded Periscope optical tunnel housing + 45° silvered mirror prism assembly */}
+              {isPeri && (
+                <group position={[periBarrelOffsetX * 1.12, 0, housingCenterZ]}>
+                  <mesh position={[0, 0, 0.01]}>
+                    <boxGeometry args={[pw * 0.56, ph * 0.72, housingDepth * 0.74]} />
+                    <meshStandardMaterial color="#2c394d" metalness={0.82} roughness={0.26} />
+                  </mesh>
+                  {/* Angled prism rail accent */}
+                  <mesh position={[0, 0, housingDepth * 0.38]}>
+                    <boxGeometry args={[pw * 0.42, ph * 0.22, 0.018]} />
+                    <meshStandardMaterial color="#94a3b8" metalness={0.92} roughness={0.18} />
+                  </mesh>
+                </group>
+              )}
+
+              {/* Routed polyimide FPC flex ribbon tail + gold B2B board-to-board plug connector */}
+              <mesh position={[periBarrelOffsetX, -ph / 2 - 0.085, housingCenterZ + housingDepth * 0.12]}>
+                <boxGeometry args={[Math.min(pw * 0.38, 0.44), 0.18, 0.018]} />
+                <meshStandardMaterial color="#27211d" metalness={0.32} roughness={0.42} />
+              </mesh>
+              <mesh position={[periBarrelOffsetX, -ph / 2 - 0.16, housingCenterZ + housingDepth * 0.12]}>
+                <boxGeometry args={[Math.min(pw * 0.42, 0.48), 0.08, 0.032]} />
+                <meshStandardMaterial color="#d4af37" metalness={0.92} roughness={0.2} />
               </mesh>
             </group>
           )}
@@ -1906,6 +2200,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             localBaseZ={localBaseZ}
             isMain={isMain}
             isPeriscope={isPeri}
+            flushGlassMode={isAllGlassFlush && explode <= 0.02}
             isCad={isCad}
             isDark={isDark}
             frameColor={frameColor}
@@ -2336,12 +2631,17 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             metalness={0.18}
           />
         ) : (
-          <meshStandardMaterial
-            color={frameColor}
+          <meshPhysicalMaterial
+            key={`chassis-rail-${frameOpt.id}`}
+            color={railSurfaceColor}
             metalness={frameOpt.metalness}
             roughness={frameOpt.roughness}
-            bumpMap={frameOpt.metalness > 0.5 ? brushedRailBump : null}
+            bumpMap={!isPolishedSteel && frameOpt.metalness > 0.5 ? brushedRailBump : null}
             bumpScale={0.0055}
+            clearcoat={isPolishedSteel ? 1.0 : 0.14}
+            clearcoatRoughness={isPolishedSteel ? 0.02 : 0.26}
+            reflectivity={1.0}
+            envMapIntensity={isPolishedSteel ? 1.9 : 1.15}
           />
         )}
         {isCad && <CadOutline geometry={frameGeom} color={edgeColor} threshold={24} />}
@@ -2388,7 +2688,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           <meshStandardMaterial color="#0c1016" roughness={0.75} metalness={0.15} />
         </mesh>
         <mesh geometry={powerBtnGeom} position={[0, 0, 0.034]} castShadow={!isCad}>
-          <meshStandardMaterial {...btnMatProps} />
+          <meshPhysicalMaterial {...btnMatProps} />
           {isCad && <CadOutline geometry={powerBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
@@ -2398,7 +2698,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           <meshStandardMaterial color="#0c1016" roughness={0.75} metalness={0.15} />
         </mesh>
         <mesh geometry={volBtnGeom} position={[0, 0, 0.034]} castShadow={!isCad}>
-          <meshStandardMaterial {...btnMatProps} />
+          <meshPhysicalMaterial {...btnMatProps} />
           {isCad && <CadOutline geometry={volBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
@@ -2408,7 +2708,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           <meshStandardMaterial color="#0c1016" roughness={0.75} metalness={0.15} />
         </mesh>
         <mesh geometry={volBtnGeom} position={[0, 0, 0.034]} castShadow={!isCad}>
-          <meshStandardMaterial {...btnMatProps} />
+          <meshPhysicalMaterial {...btnMatProps} />
           {isCad && <CadOutline geometry={volBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
@@ -2419,7 +2719,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           <meshStandardMaterial color="#0c1016" roughness={0.75} metalness={0.15} />
         </mesh>
         <mesh geometry={actionBtnGeom} position={[0, 0, 0.032]} castShadow={!isCad}>
-          <meshStandardMaterial {...btnMatProps} />
+          <meshPhysicalMaterial {...btnMatProps} />
           {isCad && <CadOutline geometry={actionBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
@@ -2513,8 +2813,10 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         </group>
       )}
 
-      {/* 2. INTERNAL MIDFRAME STRUCTURAL PLATE (hidden in Front Cutaway / CAD no-screen; shown on bare Step 1 chassis!) */}
-      {(showInternals || assemblyStage === 0) && !effectiveHideFront && (
+      {/* 2. INTERNAL MIDFRAME STRUCTURAL PLATE (hidden in Front Cutaway & Steps 1–3 Studio open-front so internals shine cleanly!) */}
+      {(showInternals || assemblyStage === 0) &&
+        !effectiveHideFront &&
+        !(isOpenFrontBuild && !isCad && assemblyStage !== 0) && (
         <mesh geometry={midplateGeom} position={[0, 0, midplateZ]}>
           <meshStandardMaterial
             color={
@@ -2711,8 +3013,8 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             w={w}
             h={h}
             z={glyphZ}
+            emblemY={emblemY}
             island={island}
-            wirelessPart={wirelessPart}
             isCad={isCad}
           />
         )}
@@ -2804,79 +3106,152 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           </group>
         )}
 
-        {/* Camera Island Plateau + Precision Machined Metallic Chamfer Collar (ALWAYS OPAQUE on Transparent Back!) */}
+        {/* Camera Island Plateau + Precision Machined Metallic Rail/Collar (ALWAYS OPAQUE on Transparent Back!) */}
         {showIslandPlateau && (
           <group position={[island.x * MM_SCALE, island.y * MM_SCALE, islandZ]}>
-            <mesh geometry={islandGeom} castShadow={!isShellTransparent} receiveShadow>
-              {isCad ? (
-                <meshStandardMaterial
-                  color={isDark ? '#1e293b' : '#e2e8f0'}
-                  transparent
-                  opacity={backOpacity * 0.45}
-                  roughness={0.7}
-                  depthWrite={false}
-                />
-              ) : config.cameraIslandFinish === 'all-glass' ? (
-                <meshPhysicalMaterial
-                  key={`island-all-glass-${isShellTransparent}`}
-                  color="#0a0e16"
-                  roughness={0.04}
-                  metalness={0.14}
-                  clearcoat={1}
-                  clearcoatRoughness={0.02}
-                  reflectivity={1}
-                  envMapIntensity={1.65}
-                  transparent={isShellTransparent}
-                  opacity={backOpacity}
-                  depthWrite={!isShellTransparent}
-                />
-              ) : config.cameraIslandFinish === 'match-rail' ? (
-                <meshPhysicalMaterial
-                  key={`island-match-rail-${frameOpt.id}-${isShellTransparent}`}
-                  color={frameColor}
-                  metalness={frameOpt.metalness}
-                  roughness={frameOpt.roughness}
-                  bumpMap={frameOpt.metalness > 0.5 ? brushedRailBump : null}
-                  bumpScale={0.0045}
-                  clearcoat={0.22}
-                  clearcoatRoughness={0.28}
-                  transparent={isShellTransparent}
-                  opacity={backOpacity}
-                  depthWrite={!isShellTransparent}
-                />
-              ) : (
-                <meshPhysicalMaterial
-                  key={`island-match-back-${backOpt.textureKind}-${isTransparentBack}-${isShellTransparent}`}
-                  color={
-                    isTransparentBack
-                      ? darkenHex(backColor, 0.78)
-                      : backMaps.map
-                        ? '#ffffff'
-                        : islandColor
-                  }
-                  map={!isTransparentBack ? backMaps.map : null}
-                  bumpMap={!isTransparentBack ? backMaps.bumpMap : null}
-                  bumpScale={!isTransparentBack ? backMaps.bumpScale * 0.85 : 0}
-                  roughness={isTransparentBack ? 0.22 : Math.max(0.12, backOpt.roughness - 0.08)}
-                  metalness={isTransparentBack ? 0.34 : backOpt.metalness}
-                  clearcoat={isTransparentBack ? 0.92 : Math.max(0.45, backOpt.clearcoat)}
-                  clearcoatRoughness={0.08}
-                  transparent={isShellTransparent}
-                  opacity={backOpacity}
-                  depthWrite={!isShellTransparent}
-                />
-              )}
-              {isCad && (
-                <CadOutline
-                  geometry={islandGeom}
-                  color={edgeColor}
-                  threshold={24}
-                  opacity={0.75}
-                />
-              )}
-            </mesh>
+            {isAllGlassFlush ? (
+              <group>
+                {/* 1. CNC-Machined Metallic Outer Rail matching the phone's side rail material! */}
+                <mesh
+                  geometry={islandMetalRimGeom}
+                  castShadow={!isShellTransparent}
+                  receiveShadow
+                >
+                  <meshPhysicalMaterial
+                    key={`island-metal-rail-${frameOpt.id}-${isShellTransparent}`}
+                    color={railSurfaceColor}
+                    metalness={frameOpt.metalness}
+                    roughness={isPolishedSteel ? 0.04 : Math.max(0.14, frameOpt.roughness - 0.03)}
+                    bumpMap={!isPolishedSteel && frameOpt.metalness > 0.5 ? brushedRailBump : null}
+                    bumpScale={0.0045}
+                    clearcoat={isPolishedSteel ? 1.0 : 0.28}
+                    clearcoatRoughness={isPolishedSteel ? 0.02 : 0.2}
+                    reflectivity={1.0}
+                    envMapIntensity={isPolishedSteel ? 1.9 : 1.25}
+                    transparent={isShellTransparent}
+                    opacity={backOpacity}
+                    depthWrite={!isShellTransparent}
+                  />
+                </mesh>
 
-            {!isCad && !isShellTransparent && (
+                {/* 2. Recessed Deep Light-Trapping Optical Chamber Backing inside the metal rail */}
+                <mesh
+                  geometry={islandGlassBackingGeom}
+                  position={[0, 0, allGlassRecess / 2]}
+                  receiveShadow
+                >
+                  <meshStandardMaterial
+                    color="#020306"
+                    roughness={0.54}
+                    metalness={0.14}
+                    transparent={isShellTransparent}
+                    opacity={backOpacity}
+                    depthWrite={!isShellTransparent}
+                  />
+                </mesh>
+
+                {/* 3. Unified Photorealistic Flush 2.5D Optical Cover Glass over lenses, sensors & rear screen */}
+                {!isShellTransparent && (
+                  <>
+                    <mesh
+                      geometry={islandGlassPaneGeom}
+                      position={[0, 0, -islandDepth / 2 + 0.002]}
+                      rotation={[0, Math.PI, 0]}
+                      renderOrder={14}
+                    >
+                      <meshPhysicalMaterial
+                        color="#070c16"
+                        transparent
+                        opacity={0.14}
+                        roughness={0.025}
+                        metalness={0.08}
+                        clearcoat={1}
+                        clearcoatRoughness={0.02}
+                        reflectivity={1}
+                        envMapIntensity={1.15}
+                        iridescence={0.26}
+                        iridescenceIOR={1.5}
+                        depthWrite={false}
+                      />
+                    </mesh>
+                    {/* Crisp diagonal studio softbox specular reflection & 2.5D edge catchlight */}
+                    <mesh
+                      geometry={islandGlassPaneGeom}
+                      position={[0, 0, -islandDepth / 2 + 0.0005]}
+                      rotation={[0, Math.PI, 0]}
+                      renderOrder={15}
+                    >
+                      <meshBasicMaterial
+                        map={opticalGlassSheenTexture}
+                        transparent
+                        opacity={isDark ? 0.50 : 0.38}
+                        blending={THREE.AdditiveBlending}
+                        depthWrite={false}
+                      />
+                    </mesh>
+                  </>
+                )}
+              </group>
+            ) : (
+              <mesh geometry={islandGeom} castShadow={!isShellTransparent} receiveShadow>
+                {isCad ? (
+                  <meshStandardMaterial
+                    color={isDark ? '#1e293b' : '#e2e8f0'}
+                    transparent
+                    opacity={backOpacity * 0.45}
+                    roughness={0.7}
+                    depthWrite={false}
+                  />
+                ) : config.cameraIslandFinish === 'match-rail' ? (
+                  <meshPhysicalMaterial
+                    key={`island-match-rail-${frameOpt.id}-${isShellTransparent}`}
+                    color={railSurfaceColor}
+                    metalness={frameOpt.metalness}
+                    roughness={frameOpt.roughness}
+                    bumpMap={!isPolishedSteel && frameOpt.metalness > 0.5 ? brushedRailBump : null}
+                    bumpScale={0.0045}
+                    clearcoat={isPolishedSteel ? 1.0 : 0.22}
+                    clearcoatRoughness={isPolishedSteel ? 0.02 : 0.28}
+                    reflectivity={1.0}
+                    envMapIntensity={isPolishedSteel ? 1.9 : 1.15}
+                    transparent={isShellTransparent}
+                    opacity={backOpacity}
+                    depthWrite={!isShellTransparent}
+                  />
+                ) : (
+                  <meshPhysicalMaterial
+                    key={`island-match-back-${backOpt.textureKind}-${isTransparentBack}-${isShellTransparent}`}
+                    color={
+                      isTransparentBack
+                        ? darkenHex(backColor, 0.78)
+                        : backMaps.map
+                          ? '#ffffff'
+                          : islandColor
+                    }
+                    map={!isTransparentBack ? backMaps.map : null}
+                    bumpMap={!isTransparentBack ? backMaps.bumpMap : null}
+                    bumpScale={!isTransparentBack ? backMaps.bumpScale * 0.85 : 0}
+                    roughness={isTransparentBack ? 0.22 : Math.max(0.12, backOpt.roughness - 0.08)}
+                    metalness={isTransparentBack ? 0.34 : backOpt.metalness}
+                    clearcoat={isTransparentBack ? 0.92 : Math.max(0.45, backOpt.clearcoat)}
+                    clearcoatRoughness={0.08}
+                    transparent={isShellTransparent}
+                    opacity={backOpacity}
+                    depthWrite={!isShellTransparent}
+                  />
+                )}
+                {isCad && (
+                  <CadOutline
+                    geometry={islandGeom}
+                    color={edgeColor}
+                    threshold={24}
+                    opacity={0.75}
+                  />
+                )}
+              </mesh>
+            )}
+
+            {!isCad && !isShellTransparent && !isAllGlassFlush && (
               <mesh
                 geometry={islandCollarGeom}
                 position={[0, 0, islandDepth / 2 - Math.min(0.020, islandDepth * 0.28)]}
@@ -2893,7 +3268,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               </mesh>
             )}
 
-            {isCircular && !isCad && (
+            {isCircular && !isCad && !isAllGlassFlush && (
               <mesh position={[0, 0, -islandDepth / 2 + 0.016]}>
                 <torusGeometry args={[(island.w * MM_SCALE) / 2 - 0.014, 0.04, 14, 56]} />
                 <meshStandardMaterial
@@ -2903,122 +3278,212 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
                 />
               </mesh>
             )}
+
+            {/* BEZEL-LESS XIAOMI 17 PRO-STYLE BRIGHT SECONDARY REAR AMOLED DISPLAY */}
+            {isRearScreen && rsBox && rearScreenPlaneGeom && (
+              <group
+                position={[
+                  (rsBox.x - island.x) * MM_SCALE,
+                  (rsBox.y - island.y) * MM_SCALE,
+                  isAllGlassFlush ? -islandDepth / 2 + allGlassRecess - 0.006 : -islandDepth / 2 - 0.005,
+                ]}
+              >
+                {isCad ? (
+                  <mesh
+                    geometry={rearScreenPlaneGeom}
+                    position={[0, 0, 0]}
+                    rotation={[0, Math.PI, 0]}
+                  >
+                    <meshStandardMaterial
+                      color={isDark ? '#0ea5e9' : '#3b82f6'}
+                      transparent
+                      opacity={0.34}
+                      roughness={0.35}
+                    />
+                    <CadOutline
+                      geometry={rearScreenPlaneGeom}
+                      color={selectColor}
+                      threshold={18}
+                      opacity={0.85}
+                    />
+                  </mesh>
+                ) : (
+                  rearScreenTexture && (
+                    <>
+                      <mesh
+                        geometry={rearScreenPlaneGeom}
+                        position={[0, 0, 0]}
+                        rotation={[0, Math.PI, 0]}
+                      >
+                        <meshStandardMaterial
+                          color="#000000"
+                          emissive="#ffffff"
+                          emissiveMap={rearScreenTexture}
+                          emissiveIntensity={isAllGlassFlush ? 1.50 : 1.42}
+                          roughness={0.14}
+                          metalness={0}
+                          transparent={isShellTransparent}
+                          opacity={backOpacity}
+                          toneMapped={false}
+                        />
+                      </mesh>
+                      {/* Glossy sapphire laminated glass sheen over Rear AMOLED when not already under All-Glass pane */}
+                      {!isShellTransparent && !isAllGlassFlush && (
+                        <>
+                          <mesh
+                            geometry={rearScreenPlaneGeom}
+                            position={[0, 0, -0.004]}
+                            rotation={[0, Math.PI, 0]}
+                            renderOrder={12}
+                          >
+                            <meshPhysicalMaterial
+                              color="#ffffff"
+                              transparent
+                              opacity={0.03}
+                              roughness={0.03}
+                              metalness={0.04}
+                              clearcoat={0.95}
+                              clearcoatRoughness={0.03}
+                              envMapIntensity={0.75}
+                              depthWrite={false}
+                            />
+                          </mesh>
+                          <mesh
+                            geometry={rearScreenPlaneGeom}
+                            position={[0, 0, -0.006]}
+                            rotation={[0, Math.PI, 0]}
+                            renderOrder={13}
+                          >
+                            <meshBasicMaterial
+                              map={opticalGlassSheenTexture}
+                              transparent
+                              opacity={isDark ? 0.34 : 0.24}
+                              blending={THREE.AdditiveBlending}
+                              depthWrite={false}
+                            />
+                          </mesh>
+                        </>
+                      )}
+                    </>
+                  )
+                )}
+              </group>
+            )}
           </group>
         )}
 
-        {/* True Tone Adaptive Quad-LED Parabolic Fresnel Flash */}
+        {/* True Tone Adaptive Quad-LED Parabolic Fresnel Flash (stacked strictly outward in -Z so never buried!) */}
         <group position={flashWorldPos}>
           {/* Precision chamfered outer aluminum/titanium micro-bezel */}
-          <mesh>
-            <torusGeometry args={[0.148, 0.016, 12, 32]} />
+          <mesh position={[0, 0, -0.003]}>
+            <torusGeometry args={[0.152, 0.016, 12, 36]} />
             <meshStandardMaterial
-              color={isCad ? '#64748b' : tintHex(frameColor, '#f8fafc', 0.22)}
+              color={isCad ? '#64748b' : tintHex(frameColor, '#f8fafc', 0.28)}
               metalness={0.92}
-              roughness={0.2}
+              roughness={0.18}
             />
           </mesh>
           {/* Deep brushed metallic parabolic reflector cavity */}
-          <mesh position={[0, 0, 0.010]} rotation={[0, Math.PI, 0]}>
-            <circleGeometry args={[0.136, 32]} />
+          <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]}>
+            <circleGeometry args={[0.140, 32]} />
             <meshStandardMaterial
               color="#e2e8f0"
-              metalness={0.85}
+              metalness={0.82}
               roughness={0.22}
             />
           </mesh>
           {/* Upper half: Cool-white high-CRI LED phosphor zone */}
-          <mesh position={[0, 0.028, 0.004]} rotation={[0, Math.PI, 0]}>
-            <circleGeometry args={[0.068, 20, 0, Math.PI]} />
+          <mesh position={[0, 0.022, -0.004]} rotation={[0, Math.PI, 0]}>
+            <circleGeometry args={[0.078, 22, 0, Math.PI]} />
             <meshStandardMaterial
-              color="#fffdf4"
+              color="#fffef7"
               emissive="#fef9c3"
-              emissiveIntensity={0.32}
+              emissiveIntensity={0.42}
               roughness={0.18}
             />
           </mesh>
           {/* Lower half: Warm-amber True Tone LED phosphor zone */}
-          <mesh position={[0, -0.028, 0.004]} rotation={[0, Math.PI, Math.PI]}>
-            <circleGeometry args={[0.068, 20, 0, Math.PI]} />
+          <mesh position={[0, -0.022, -0.004]} rotation={[0, Math.PI, Math.PI]}>
+            <circleGeometry args={[0.078, 22, 0, Math.PI]} />
             <meshStandardMaterial
-              color="#fde68a"
+              color="#fde08c"
               emissive="#f59e0b"
-              emissiveIntensity={0.26}
+              emissiveIntensity={0.34}
               roughness={0.2}
             />
           </mesh>
           {/* Precision concentric micro-Fresnel diffuser lens ridges */}
-          {[0.106, 0.072, 0.038].map((fr, idx) => (
-            <mesh key={`fresnel-${idx}`} position={[0, 0, -0.002 - idx * 0.0005]}>
-              <torusGeometry args={[fr, 0.0042, 8, 28]} />
+          {[0.110, 0.074, 0.038].map((fr, idx) => (
+            <mesh key={`fresnel-${idx}`} position={[0, 0, -0.007 - idx * 0.0006]}>
+              <torusGeometry args={[fr, 0.0045, 8, 28]} />
               <meshStandardMaterial
-                color="#f8f2dc"
+                color="#f7eed3"
                 roughness={0.22}
-                metalness={0.18}
+                metalness={0.16}
                 transparent
-                opacity={0.78}
+                opacity={0.82}
               />
             </mesh>
           ))}
           {/* Crystal-clear glossy sapphire cover glass */}
           {!isCad && (
-            <mesh position={[0, 0, -0.008]} rotation={[0, Math.PI, 0]}>
-              <circleGeometry args={[0.138, 28]} />
+            <mesh position={[0, 0, -0.011]} rotation={[0, Math.PI, 0]}>
+              <circleGeometry args={[0.142, 32]} />
               <meshPhysicalMaterial
                 color="#fffdf5"
                 transparent
-                opacity={0.26}
-                roughness={0.03}
-                clearcoat={1}
-                clearcoatRoughness={0.02}
-                envMapIntensity={1.5}
+                opacity={0.22}
+                roughness={0.04}
+                clearcoat={0.75}
+                clearcoatRoughness={0.03}
                 depthWrite={false}
               />
             </mesh>
           )}
         </group>
 
-        {/* OPTIONAL EXTRA SENSOR 1: iPhone-Pro dToF LiDAR Scanner (deep IR-pass sapphire + recessed VCSEL pupil) */}
+        {/* OPTIONAL EXTRA SENSOR 1: iPhone-Pro dToF LiDAR Scanner (stacked strictly outward in -Z!) */}
         {lidarWorldPos && (
           <group position={lidarWorldPos}>
             {/* Flush dark-anodized precision CNC outer ring */}
-            <mesh>
+            <mesh position={[0, 0, -0.003]}>
               <torusGeometry args={[0.164, 0.015, 12, 36]} />
-              <meshStandardMaterial color="#181c24" metalness={0.88} roughness={0.24} />
+              <meshStandardMaterial color="#273040" metalness={0.88} roughness={0.22} />
             </mesh>
-            {/* Deep recessed optical baffle cavity */}
-            <mesh position={[0, 0, 0.011]} rotation={[0, Math.PI, 0]}>
+            {/* Deep jet-black recessed optical baffle cavity */}
+            <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]}>
               <circleGeometry args={[0.154, 32]} />
-              <meshStandardMaterial color="#05030a" roughness={0.55} metalness={0.18} />
+              <meshStandardMaterial color="#05030a" roughness={0.48} metalness={0.18} />
             </mesh>
-            {/* Recessed VCSEL emitter micro-ring & central IR dot pupil */}
-            <mesh position={[0, 0, 0.005]}>
-              <torusGeometry args={[0.078, 0.009, 8, 28]} />
-              <meshStandardMaterial color="#27143f" metalness={0.78} roughness={0.22} />
+            {/* Recessed VCSEL emitter micro-ring & deep violet-ruby central IR pupil */}
+            <mesh position={[0, 0, -0.006]}>
+              <torusGeometry args={[0.082, 0.010, 8, 28]} />
+              <meshStandardMaterial color="#3b1d63" metalness={0.78} roughness={0.22} />
             </mesh>
-            <mesh position={[0, 0, 0.004]} rotation={[0, Math.PI, 0]}>
-              <circleGeometry args={[0.036, 20]} />
+            <mesh position={[0, 0, -0.007]} rotation={[0, Math.PI, 0]}>
+              <circleGeometry args={[0.042, 22]} />
               <meshStandardMaterial
-                color="#3b0764"
-                emissive="#581c87"
-                emissiveIntensity={isCad ? 0.15 : 0.35}
+                color="#4c1d95"
+                emissive="#7e22ce"
+                emissiveIntensity={isCad ? 0.2 : 0.45}
                 roughness={0.14}
-                metalness={0.5}
+                metalness={0.45}
               />
             </mesh>
-            {/* Flush jet-black burgundy-tinted IR-pass sapphire cover lens */}
-            <mesh position={[0, 0, -0.004]} rotation={[0, Math.PI, 0]}>
+            {/* Flush burgundy-tinted IR-pass sapphire cover lens */}
+            <mesh position={[0, 0, -0.011]} rotation={[0, Math.PI, 0]}>
               <circleGeometry args={[0.155, 32]} />
               <meshPhysicalMaterial
-                color="#090412"
-                metalness={0.2}
-                roughness={0.02}
-                clearcoat={1}
-                clearcoatRoughness={0.02}
+                color="#12061f"
+                metalness={0.12}
+                roughness={0.03}
+                clearcoat={0.65}
+                clearcoatRoughness={0.03}
                 iridescence={0.9}
-                iridescenceIOR={1.52}
-                envMapIntensity={1.6}
+                iridescenceIOR={1.5}
                 transparent
-                opacity={0.78}
+                opacity={0.42}
+                depthWrite={false}
               />
             </mesh>
           </group>
@@ -3027,31 +3492,31 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         {/* OPTIONAL EXTRA SENSOR 2: Multi-Zone Laser Autofocus (pill dual-aperture IR window) */}
         {laserAfWorldPos && (
           <group position={laserAfWorldPos}>
-            <mesh geometry={laserAfBezelGeom}>
-              <meshStandardMaterial color="#1c222e" metalness={0.88} roughness={0.22} />
+            <mesh geometry={laserAfBezelGeom} position={[0, 0, -0.003]}>
+              <meshStandardMaterial color="#283244" metalness={0.88} roughness={0.22} />
             </mesh>
-            <mesh geometry={laserAfGlassGeom} position={[0, 0, 0.002]}>
+            <mesh geometry={laserAfGlassGeom} position={[0, 0, -0.002]}>
               <meshPhysicalMaterial
-                color="#12050b"
-                metalness={0.22}
-                roughness={0.03}
-                clearcoat={1}
+                color="#14050c"
+                metalness={0.18}
+                roughness={0.04}
+                clearcoat={0.6}
                 iridescence={0.65}
               />
             </mesh>
             {/* Twin recessed crimson-IR emitter/receiver optics facing -Z */}
             {[-0.078, 0.078].map((ox, idx) => (
-              <group key={`laf-${idx}`} position={[ox, 0, -0.006]}>
+              <group key={`laf-${idx}`} position={[ox, 0, -0.010]}>
                 <mesh>
-                  <torusGeometry args={[0.042, 0.006, 8, 20]} />
-                  <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} />
+                  <torusGeometry args={[0.043, 0.006, 8, 20]} />
+                  <meshStandardMaterial color="#475569" metalness={0.86} roughness={0.22} />
                 </mesh>
-                <mesh position={[0, 0, -0.001]} rotation={[0, Math.PI, 0]}>
-                  <circleGeometry args={[0.035, 18]} />
+                <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]}>
+                  <circleGeometry args={[0.036, 18]} />
                   <meshStandardMaterial
-                    color="#4c0519"
-                    emissive="#9f1239"
-                    emissiveIntensity={isCad ? 0.2 : 0.48}
+                    color="#6b0724"
+                    emissive="#be123c"
+                    emissiveIntensity={isCad ? 0.25 : 0.6}
                     roughness={0.12}
                     metalness={0.35}
                   />
@@ -3061,55 +3526,55 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
           </group>
         )}
 
-        {/* OPTIONAL EXTRA SENSOR 3: Pixel-Pro Non-Contact IR Temperature Sensor (brushed metal ring + dark cobalt window + recessed silicon/gold thermopile) */}
+        {/* OPTIONAL EXTRA SENSOR 3: Pixel-Pro Non-Contact IR Temperature Sensor (stacked strictly outward in -Z!) */}
         {tempSensorWorldPos && (
           <group position={tempSensorWorldPos}>
             {/* Machined brushed silver/titanium precision outer bezel */}
-            <mesh>
-              <torusGeometry args={[0.148, 0.021, 12, 36]} />
+            <mesh position={[0, 0, -0.003]}>
+              <torusGeometry args={[0.150, 0.021, 12, 36]} />
               <meshStandardMaterial
-                color={isCad ? '#94a3b8' : tintHex(frameColor, '#f8fafc', 0.42)}
+                color={isCad ? '#94a3b8' : tintHex(frameColor, '#f8fafc', 0.45)}
                 metalness={0.94}
-                roughness={0.18}
+                roughness={0.16}
               />
             </mesh>
             {/* Inner dark chamfer seat */}
-            <mesh position={[0, 0, 0.004]}>
+            <mesh position={[0, 0, -0.004]}>
               <torusGeometry args={[0.128, 0.008, 8, 28]} />
-              <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.26} />
+              <meshStandardMaterial color="#1e293b" metalness={0.84} roughness={0.24} />
             </mesh>
             {/* Deep recessed dark-cobalt sensor chamber */}
-            <mesh position={[0, 0, 0.011]} rotation={[0, Math.PI, 0]}>
+            <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]}>
               <circleGeometry args={[0.134, 28]} />
-              <meshStandardMaterial color="#070b14" roughness={0.44} metalness={0.22} />
+              <meshStandardMaterial color="#070d18" roughness={0.38} metalness={0.22} />
             </mesh>
             {/* Recessed 2x2 silicon/gold thermopile micro-die grid */}
-            <mesh position={[0, 0, 0.006]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[0.088, 0.088]} />
+            <mesh position={[0, 0, -0.006]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.090, 0.090]} />
               <meshStandardMaterial color="#334155" metalness={0.88} roughness={0.2} />
             </mesh>
-            <mesh position={[0, 0, 0.004]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[0.086, 0.010]} />
-              <meshStandardMaterial color="#d4af37" metalness={0.92} roughness={0.18} />
+            <mesh position={[0, 0, -0.008]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.088, 0.011]} />
+              <meshStandardMaterial color="#e5c158" metalness={0.92} roughness={0.18} />
             </mesh>
-            <mesh position={[0, 0, 0.004]} rotation={[0, Math.PI, Math.PI / 2]}>
-              <planeGeometry args={[0.086, 0.010]} />
-              <meshStandardMaterial color="#d4af37" metalness={0.92} roughness={0.18} />
+            <mesh position={[0, 0, -0.008]} rotation={[0, Math.PI, Math.PI / 2]}>
+              <planeGeometry args={[0.088, 0.011]} />
+              <meshStandardMaterial color="#e5c158" metalness={0.92} roughness={0.18} />
             </mesh>
             {/* Dark sapphire IR-pass cover lens over the thermopile */}
             {!isCad && (
-              <mesh position={[0, 0, -0.004]} rotation={[0, Math.PI, 0]}>
-                <circleGeometry args={[0.132, 28]} />
+              <mesh position={[0, 0, -0.011]} rotation={[0, Math.PI, 0]}>
+                <circleGeometry args={[0.134, 28]} />
                 <meshPhysicalMaterial
-                  color="#0a1222"
-                  roughness={0.03}
-                  metalness={0.18}
-                  clearcoat={1}
-                  clearcoatRoughness={0.02}
-                  iridescence={0.45}
-                  envMapIntensity={1.5}
+                  color="#0a1628"
+                  roughness={0.04}
+                  metalness={0.12}
+                  clearcoat={0.65}
+                  clearcoatRoughness={0.03}
+                  iridescence={0.5}
                   transparent
-                  opacity={0.62}
+                  opacity={0.38}
+                  depthWrite={false}
                 />
               </mesh>
             )}
@@ -3118,16 +3583,16 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
 
         {/* Rear Noise-Cancelling Microphone Pinhole */}
         <group position={micWorldPos}>
-          <mesh>
-            <torusGeometry args={[0.038, 0.007, 8, 18]} />
+          <mesh position={[0, 0, -0.003]}>
+            <torusGeometry args={[0.040, 0.007, 8, 18]} />
             <meshStandardMaterial
-              color={isCad ? '#64748b' : darkenHex(frameColor, 0.72)}
-              metalness={0.82}
-              roughness={0.28}
+              color={isCad ? '#64748b' : darkenHex(frameColor, 0.78)}
+              metalness={0.84}
+              roughness={0.26}
             />
           </mesh>
-          <mesh position={[0, 0, 0.004]} rotation={[0, Math.PI, 0]}>
-            <circleGeometry args={[0.032, 16]} />
+          <mesh position={[0, 0, -0.002]} rotation={[0, Math.PI, 0]}>
+            <circleGeometry args={[0.034, 16]} />
             <meshStandardMaterial color="#05070a" roughness={0.5} />
           </mesh>
         </group>
