@@ -31,7 +31,6 @@ import {
 } from 'lucide-react';
 import {
   BuildRevealOverlay,
-  BuildRevealStageHud,
   BuildScannerOverlay,
 } from './components/BuildRevealOverlay';
 import { BuildStartOverlay } from './components/BuildStartOverlay';
@@ -294,6 +293,14 @@ export function App() {
 
   const handleCameraPreset = useCallback((preset: CameraPreset) => {
     setCameraPreset(preset);
+    setPresetTick((t) => t + 1);
+  }, []);
+
+  const handleDoubleTapFlip = useCallback(() => {
+    soundEngine.playModeSwitch();
+    setCameraPreset((prev) =>
+      prev === 'iso-front' || prev === 'front' ? 'iso-rear' : 'iso-front'
+    );
     setPresetTick((t) => t + 1);
   }, []);
 
@@ -997,49 +1004,22 @@ export function App() {
         <div className="pointer-events-auto flex shrink-0 items-center gap-1">
           {showViewportToolbar ? (
             <div className={`flex items-center gap-0.5 rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playToggle(!isExplodeOpen && explode < 0.05);
-                    handleToggleExplode();
-                  }}
-                  aria-label="Explode Hardware Layers"
-                  aria-pressed={isExplodeOpen || explode > 0.02}
-                  className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 font-mono-tech text-[10px] font-semibold transition ${
-                    isExplodeOpen || explode > 0.02
-                      ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
-                      : 'opacity-80 hover:opacity-100'
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  {(isExplodeOpen || explode > 0.02) && (
-                    <span>{Math.round(explode * 100)}%</span>
-                  )}
-                </button>
-
-                {isExplodeOpen && (
-                  <div className="absolute top-full right-0 z-50 mt-2 w-44 rounded-xl border border-slate-200 bg-white/96 px-3 py-2 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/96 dark:text-slate-100">
-                    <input
-                      type="range"
-                      aria-label="Explode Distance"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={explode}
-                      onChange={(e) => {
-                        soundEngine.playSliderTick();
-                        setExplode(parseFloat(e.target.value));
-                      }}
-                      onPointerUp={handleExplodeSliderRelease}
-                      onMouseUp={handleExplodeSliderRelease}
-                      onTouchEnd={handleExplodeSliderRelease}
-                      onKeyUp={handleExplodeSliderRelease}
-                      className="tech-slider w-full"
-                    />
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playToggle(!isExplodeOpen && explode < 0.05);
+                  handleToggleExplode();
+                }}
+                aria-label="Explode Hardware Layers"
+                aria-pressed={isExplodeOpen || explode > 0.02}
+                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 font-mono-tech text-[10px] font-semibold transition ${
+                  isExplodeOpen || explode > 0.02
+                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                    : 'opacity-80 hover:opacity-100'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+              </button>
 
               <button
                 type="button"
@@ -1121,6 +1101,44 @@ export function App() {
             </button>
             {isMoreMenuOpen && renderMoreMenuDropdown()}
           </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Slim Vertical Explode Slider docked cleanly on the right edge of the mobile 3D stage (md:hidden)
+  const renderMobileVerticalExplodeSlider = () => {
+    if (!showViewportToolbar || !isExplodeOpen) return null;
+    const isDarkStage = isDark && renderMode === 'realistic';
+    const pillSurface = isDarkStage
+      ? 'border-slate-700/80 bg-[#101723]/80'
+      : 'border-white/70 bg-white/82 dark:border-slate-700/80 dark:bg-[#101723]/82';
+
+    return (
+      <div
+        className={`absolute top-1/2 right-2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border py-2 shadow-lg backdrop-blur-md md:hidden ${pillSurface}`}
+      >
+        <span className="font-mono-tech text-[9px] font-bold leading-none text-[#0f62fe] dark:text-sky-400">
+          {Math.round(explode * 100)}%
+        </span>
+        <div className="flex h-32 w-7 items-center justify-center">
+          <input
+            type="range"
+            aria-label="Explode Distance"
+            min={0}
+            max={1}
+            step={0.01}
+            value={explode}
+            onChange={(e) => {
+              soundEngine.playSliderTick();
+              setExplode(parseFloat(e.target.value));
+            }}
+            onPointerUp={handleExplodeSliderRelease}
+            onMouseUp={handleExplodeSliderRelease}
+            onTouchEnd={handleExplodeSliderRelease}
+            onKeyUp={handleExplodeSliderRelease}
+            className="tech-slider-vertical"
+          />
         </div>
       </div>
     );
@@ -1575,24 +1593,20 @@ export function App() {
       {/* === MAIN WORKSPACE: 55:45 MOBILE SPLIT / TABLET 2-COL / DESKTOP === */}
       {mode === 'build' ? (
         <main
-          className={`min-h-0 min-w-0 flex-1 overflow-hidden ${
+          className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${
             buildPhase === 'steps'
               ? 'flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[365px_minmax(0,1fr)] xl:grid-cols-[395px_minmax(0,1fr)]'
-              : buildPhase === 'reveal'
-                ? 'flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_410px] lg:grid-cols-[minmax(0,1fr)_520px] xl:grid-cols-[minmax(0,1fr)_560px]'
-                : 'grid grid-cols-1'
+              : 'grid grid-cols-1'
           }`}
         >
-          {/* Interactive 3D Stage (55% Top on Mobile Split, Right on Tablet/Desktop Steps, Left on Reveal) */}
+          {/* Interactive 3D Stage (55% Top on Mobile Split, Right on Tablet/Desktop Steps, Full-Bleed behind Frosted Reveal!) */}
           <section
             className={`relative min-h-0 min-w-0 overflow-hidden ${
               buildPhase === 'steps'
                 ? isMobile3DFullscreen
                   ? 'order-1 flex-1 md:order-2'
                   : 'order-1 h-[55%] shrink-0 md:order-2 md:h-auto'
-                : buildPhase === 'reveal'
-                  ? 'order-1 h-[48%] shrink-0 md:h-auto'
-                  : 'flex-1'
+                : 'h-full w-full flex-1'
             }`}
           >
             <PhoneViewport3D
@@ -1631,8 +1645,10 @@ export function App() {
                 handleUpdateConfig({ colorwayId: id, customBackHex: null, customFrameHex: null })
               }
               onJumpToTab={setActiveTab}
+              onDoubleTapFlip={handleDoubleTapFlip}
             />
 
+            {buildPhase === 'steps' && renderMobileVerticalExplodeSlider()}
             {buildPhase === 'steps' && renderMobileFloatingTelemetryPill()}
             {buildPhase === 'steps' && renderTabletSpecsButton()}
 
@@ -1649,13 +1665,6 @@ export function App() {
                 config={config}
                 computed={computed}
                 onComplete={handleScanComplete}
-              />
-            )}
-
-            {buildPhase === 'reveal' && (
-              <BuildRevealStageHud
-                computed={computed}
-                onExportPng={() => viewportExportRef.current?.()}
               />
             )}
           </section>
@@ -1688,9 +1697,9 @@ export function App() {
             </div>
           )}
 
-          {/* Right/Bottom Reveal Match Card */}
+          {/* Frosted Floating Reveal Match Card (matches Sandbox style over live 3D studio stage!) */}
           {buildPhase === 'reveal' && (
-            <div className="safe-bottom order-2 min-h-0 min-w-0 flex-1 overflow-hidden md:pb-0">
+            <div className="safe-bottom pointer-events-auto absolute inset-x-0 bottom-0 z-20 h-[56%] overflow-hidden rounded-t-3xl md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl md:pb-0 lg:w-[510px] xl:w-[540px]">
               <BuildRevealOverlay
                 config={config}
                 computed={computed}
@@ -1743,8 +1752,10 @@ export function App() {
                 handleUpdateConfig({ colorwayId: id, customBackHex: null, customFrameHex: null })
               }
               onJumpToTab={setActiveTab}
+              onDoubleTapFlip={handleDoubleTapFlip}
             />
 
+            {renderMobileVerticalExplodeSlider()}
             {renderMobileFloatingTelemetryPill()}
             {renderTabletSpecsButton()}
           </section>

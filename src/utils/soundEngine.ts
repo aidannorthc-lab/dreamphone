@@ -18,6 +18,16 @@ class SoundEngine {
   private enabled = true;
   private lastTickTime = 0;
 
+  /** Ultra-subtle mobile haptic pulse (gracefully no-ops on unsupported devices / desktop). */
+  public vibrate(pattern: number | number[]): void {
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore vibration errors cleanly
+    }
+  }
+
   public isEnabled(): boolean {
     return this.enabled;
   }
@@ -54,6 +64,19 @@ class SoundEngine {
    * Tactile, physically-inspired sound effect tailored to the hardware component type being swapped.
    */
   public playComponentSwap(kind: ComponentSoundKind): void {
+    // Subtle physically-tuned micro-haptics for each component swap (even if muted!)
+    const hapticMap: Record<ComponentSoundKind, number | number[]> = {
+      metal: 7,
+      glass: 5,
+      optics: [6, 18, 8],
+      silicon: 6,
+      battery: 10,
+      glyph: 5,
+      haptics: [7, 22, 7],
+      io: 5,
+    };
+    this.vibrate(hapticMap[kind] ?? 6);
+
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -296,6 +319,7 @@ class SoundEngine {
 
   /** Soft airy tick when opening or closing a dropdown menu. */
   public playDropdown(opening: boolean): void {
+    this.vibrate(4);
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -318,6 +342,7 @@ class SoundEngine {
 
   /** Tactile switch click with distinct upward (ON) or downward (OFF) pitch contour. */
   public playToggle(on: boolean): void {
+    this.vibrate(on ? 6 : 4);
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -340,11 +365,13 @@ class SoundEngine {
 
   /** Ultra-soft throttled scroll-wheel detent for dragging sliders (battery, explode, radius). */
   public playSliderTick(): void {
-    const ctx = this.getContext();
-    if (!ctx) return;
     const nowMs = performance.now();
     if (nowMs - this.lastTickTime < 42) return;
     this.lastTickTime = nowMs;
+    this.vibrate(3);
+
+    const ctx = this.getContext();
+    if (!ctx) return;
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -365,6 +392,7 @@ class SoundEngine {
 
   /** Smooth harmonic shimmer when switching CAD/Studio, lighting presets, or camera views. */
   public playModeSwitch(): void {
+    this.vibrate(6);
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -423,6 +451,7 @@ class SoundEngine {
 
   /** Subtle downward unwind cue on Undo / Reset. */
   public playUndo(): void {
+    this.vibrate(5);
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -492,6 +521,7 @@ class SoundEngine {
 
   /** Warm, resonant keynote chord when the Closest Real Phone match is revealed. */
   public playReveal(): void {
+    this.vibrate([8, 28, 12]);
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;

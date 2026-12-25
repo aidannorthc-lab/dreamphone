@@ -125,3 +125,36 @@ input[type='range'].tech-slider::-webkit-slider-thumb {
     margin-top: -8px;
   }
 }
+
+/* Slim vertical explode slider (mobile right-edge dock) */
+input[type='range'].tech-slider-vertical {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  width: 120px;
+  height: 24px;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+input[type='range'].tech-slider-vertical::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.32);
+}
+input[type='range'].tech-slider-vertical::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 15px;
+  width: 15px;
+  border-radius: 9999px;
+  background: #0f62fe;
+  border: 2px solid #ffffff;
+  margin-top: -6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.dark input[type='range'].tech-slider-vertical::-webkit-slider-thumb {
+  background: #38bdf8;
+  border-color: #0e1318;
+}

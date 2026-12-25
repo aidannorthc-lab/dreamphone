@@ -1514,10 +1514,18 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   useEffect(() => () => vcTexture.dispose(), [vcTexture]);
 
   // 3. SHELL TRANSPARENCY, TRANSPARENT GLASS, FRONT CUTAWAY & EXPLODE STACK
+  const isExploded = explode > 0.02;
   const effectiveXray = isCad ? Math.max(0.2, xray) : xray;
-  const backOpacity = Math.max(0.1, 1 - effectiveXray * 0.88);
-  const frontOpacity = Math.max(0.14, 1 - effectiveXray * 0.84);
+  const baseBackOpacity = Math.max(0.1, 1 - effectiveXray * 0.88);
+  const baseFrontOpacity = Math.max(0.14, 1 - effectiveXray * 0.84);
   const isShellTransparent = effectiveXray > 0.05;
+  // While Explode mode is active: black layer behind screen becomes 90% transparent (0.10 opacity)
+  // and back panel becomes 75% transparent (0.25 opacity) so internal layers gleam unobstructed!
+  const frontBackingOpacity = !isCad && isExploded ? Math.min(baseFrontOpacity, 0.1) : baseFrontOpacity;
+  const isFrontBackingTransparent = isShellTransparent || (!isCad && isExploded);
+  const backOpacity = !isCad && isExploded ? Math.min(baseBackOpacity, 0.25) : baseBackOpacity;
+  const isBackPanelTransparent = isShellTransparent || (!isCad && isExploded);
+  const frontOpacity = baseFrontOpacity;
   // CAD mode automatically enables No Screen front cutaway when unexploded so internals are unobstructed!
   const effectiveHideFront = hideFrontScreen || (isCad && explode < 0.08);
   // In Guided Build before Step 5 (Screen), show realistic internal hardware through the open front even in Studio mode!
@@ -1724,8 +1732,9 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
 
     const currentEdgeColor = active ? selectColor : edgeColor;
 
-    // 1. DISPLAY INTERNAL STACK
+    // 1. DISPLAY INTERNAL STACK (90% transparent black layer behind screen while exploded!)
     if (part.category === 'display') {
+      const displayTransparent = isCad || isExploded;
       return (
         <group key={part.id} {...interactiveProps}>
           <CadRoundedSlab
@@ -1739,10 +1748,11 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             edgeColor={currentEdgeColor}
           >
             <meshStandardMaterial
+              key={`display-stack-${displayTransparent}`}
               color={isCad ? (active ? '#3b82f6' : isDark ? '#1e3a5f' : '#dbeafe') : '#0b0f17'}
-              transparent={isCad}
-              opacity={isCad ? (active ? 0.55 : 0.2) : 0.95}
-              depthWrite={!isCad}
+              transparent={displayTransparent}
+              opacity={isCad ? (active ? 0.55 : 0.2) : isExploded ? 0.1 : 0.95}
+              depthWrite={!displayTransparent}
               roughness={0.35}
             />
           </CadRoundedSlab>
@@ -2931,15 +2941,16 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               />
             ) : (
               <meshPhysicalMaterial
+                key={`front-glass-backing-${isFrontBackingTransparent}`}
                 color="#020304"
                 roughness={0.14}
                 metalness={0.04}
                 clearcoat={0.32}
                 clearcoatRoughness={0.08}
                 envMapIntensity={0.28}
-                transparent={isShellTransparent}
-                opacity={frontOpacity}
-                depthWrite={!isShellTransparent}
+                transparent={isFrontBackingTransparent}
+                opacity={frontBackingOpacity}
+                depthWrite={!isFrontBackingTransparent}
               />
             )}
             {isCad && (
@@ -3022,9 +3033,9 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         <mesh
           geometry={backPanelGeom}
           position={[0, 0, backPanelZ]}
-          castShadow={!isShellTransparent && !isTransparentBack}
+          castShadow={!isBackPanelTransparent && !isTransparentBack}
           receiveShadow
-          renderOrder={isTransparentBack ? 10 : 0}
+          renderOrder={isTransparentBack || isBackPanelTransparent ? 10 : 0}
         >
           {isCad ? (
             <meshStandardMaterial
@@ -3036,7 +3047,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             />
           ) : isTransparentBack ? (
             <meshPhysicalMaterial
-              key={`back-transparent-${isShellTransparent}`}
+              key={`back-transparent-${isBackPanelTransparent}`}
               color="#ffffff"
               map={backMaps.map}
               roughness={0.11}
@@ -3046,12 +3057,12 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               reflectivity={1}
               envMapIntensity={1.5}
               transparent
-              opacity={isShellTransparent ? Math.min(0.22, backOpacity) : 0.36}
+              opacity={isBackPanelTransparent ? Math.min(0.25, backOpacity) : 0.36}
               depthWrite={false}
             />
           ) : (
             <meshPhysicalMaterial
-              key={`back-${backOpt.textureKind}-${isShellTransparent}`}
+              key={`back-${backOpt.textureKind}-${isBackPanelTransparent}`}
               color={backMaps.map ? '#ffffff' : backColor}
               map={backMaps.map}
               bumpMap={backMaps.bumpMap}
@@ -3059,9 +3070,9 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               roughness={backOpt.roughness}
               metalness={backOpt.metalness}
               clearcoat={backOpt.clearcoat}
-              transparent={isShellTransparent}
+              transparent={isBackPanelTransparent}
               opacity={backOpacity}
-              depthWrite={!isShellTransparent}
+              depthWrite={!isBackPanelTransparent}
             />
           )}
           {isCad && (

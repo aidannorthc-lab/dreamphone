@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BatteryCharging,
   Check,
   Cpu,
   Diff,
+  DollarSign,
   ExternalLink,
+  Layers,
   Radar,
+  Scale,
   ShoppingBag,
   Smartphone,
   Sparkles,
@@ -106,11 +110,6 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
   const featured = results[activeIndex];
   const displaySize = findById(DISPLAY_SIZES, config.displaySizeId);
   const realPhoneScores = estimateRealPhoneScores(featured.phone);
-
-  const weightDelta = computed.totalWeightG - featured.phone.weightG;
-  const priceDelta = computed.estimatedRetailUsd - featured.phone.priceUsd;
-  const batteryDelta = config.targetBatteryMah - featured.phone.batteryMah;
-  const thickDelta = +(computed.bodyThicknessMm - featured.phone.thicknessMm).toFixed(1);
 
   if (isScanning) {
     const stageIndex = scanProgress < 0.34 ? 0 : scanProgress < 0.72 ? 1 : 2;
@@ -228,11 +227,11 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Closest Real-World Smartphone Match"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="safe-bottom relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-2xl dark:border-slate-700 dark:bg-[#101720]"
+        className="safe-bottom relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-white/60 bg-white/78 shadow-2xl backdrop-blur-xl sm:max-h-[88vh] sm:rounded-2xl dark:border-slate-700/80 dark:bg-[#0e1522]/82"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -302,8 +301,8 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
               </div>
             </div>
 
-            {/* Overlaid 5-Axis Radar Polygon Comparison + Headline Stats */}
-            <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-[#0d131b]">
+            {/* Overlaid 5-Axis Radar Polygon Comparison + Ultra-Compact Icon Comparison Strip */}
+            <div className="mt-3.5 rounded-xl border border-slate-200/85 bg-white/85 p-3 dark:border-slate-800 dark:bg-[#0d131b]/85">
               <RadarScoreChart
                 scores={computed.radarScores}
                 primaryLabel="Your Design"
@@ -312,31 +311,36 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
                 thermalThrottlePenalty={computed.thermalThrottlePenalty}
               />
 
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-5 dark:border-slate-800">
-                <StatChip
-                  label="Display"
-                  value={`${displaySize.inches}"`}
-                  delta={`vs ${featured.phone.screenInches}"`}
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                <CompactStatPill
+                  icon={<Smartphone className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />}
+                  title="Display"
+                  mine={`${displaySize.inches}"`}
+                  theirs={`${featured.phone.screenInches}"`}
                 />
-                <StatChip
-                  label="Thickness"
-                  value={`${computed.bodyThicknessMm}mm`}
-                  delta={formatSigned(thickDelta, 'mm')}
+                <CompactStatPill
+                  icon={<Layers className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />}
+                  title="Thickness"
+                  mine={`${computed.bodyThicknessMm}`}
+                  theirs={`${featured.phone.thicknessMm}mm`}
                 />
-                <StatChip
-                  label="Weight"
-                  value={`${computed.totalWeightG}g`}
-                  delta={formatSigned(weightDelta, 'g')}
+                <CompactStatPill
+                  icon={<Scale className="h-3 w-3 text-slate-500 dark:text-slate-400" />}
+                  title="Weight"
+                  mine={`${computed.totalWeightG}`}
+                  theirs={`${featured.phone.weightG}g`}
                 />
-                <StatChip
-                  label="Battery"
-                  value={`${config.targetBatteryMah.toLocaleString()}`}
-                  delta={formatSigned(batteryDelta, ' mAh')}
+                <CompactStatPill
+                  icon={<BatteryCharging className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />}
+                  title="Battery"
+                  mine={`${(config.targetBatteryMah / 1000).toFixed(1)}k`}
+                  theirs={`${(featured.phone.batteryMah / 1000).toFixed(1)}k`}
                 />
-                <StatChip
-                  label="Price"
-                  value={`~$${computed.estimatedRetailUsd}`}
-                  delta={formatSigned(priceDelta, '', '$')}
+                <CompactStatPill
+                  icon={<DollarSign className="h-3 w-3 text-amber-500 dark:text-amber-400" />}
+                  title="Price"
+                  mine={`$${computed.estimatedRetailUsd}`}
+                  theirs={`$${featured.phone.priceUsd}`}
                 />
               </div>
             </div>
@@ -438,20 +442,19 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
   );
 };
 
-function formatSigned(val: number, suffix: string, prefix = ''): string {
-  if (Math.abs(val) < 0.01) return 'Match';
-  const sign = val > 0 ? '+' : '-';
-  return `${sign}${prefix}${Math.abs(val)}${suffix}`;
-}
-
-const StatChip: React.FC<{
-  label: string;
-  value: string;
-  delta: string;
-}> = ({ label, value, delta }) => (
-  <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-center dark:bg-slate-900/70">
-    <div className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">{label}</div>
-    <div className="font-mono-tech text-xs font-bold text-slate-900 dark:text-white">{value}</div>
-    <div className="truncate font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">{delta}</div>
-  </div>
+const CompactStatPill: React.FC<{
+  icon: React.ReactNode;
+  title: string;
+  mine: string;
+  theirs: string;
+}> = ({ icon, title, mine, theirs }) => (
+  <span
+    title={`${title}: Your design (${mine}) vs Match (${theirs})`}
+    className="inline-flex items-center gap-1 rounded-full border border-slate-200/85 bg-slate-50/90 px-2 py-0.5 font-mono-tech text-[10px] dark:border-slate-700/80 dark:bg-slate-900/80"
+  >
+    {icon}
+    <span className="font-bold text-slate-900 dark:text-white">{mine}</span>
+    <span className="text-[9px] text-slate-400">vs</span>
+    <span className="font-medium text-slate-600 dark:text-slate-300">{theirs}</span>
+  </span>
 );

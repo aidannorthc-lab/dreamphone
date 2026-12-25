@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BatteryCharging,
   Camera,
   Check,
   Cpu,
   Diff,
+  DollarSign,
   ExternalLink,
+  Layers,
   Radar,
   RotateCcw,
+  Scale,
   ShoppingBag,
   SlidersHorizontal,
   Smartphone,
@@ -189,61 +193,6 @@ interface BuildRevealOverlayProps {
   onExportPng: () => void;
 }
 
-export const BuildRevealStageHud: React.FC<{
-  computed: ComputedPhone;
-  onExportPng: () => void;
-}> = ({ computed, onExportPng }) => {
-  const [pngFeedback, setPngFeedback] = useState(false);
-
-  const handleExport = () => {
-    onExportPng();
-    setPngFeedback(true);
-    window.setTimeout(() => setPngFeedback(false), 1800);
-  };
-
-  return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-5">
-      <div className="pointer-events-auto inline-flex w-fit items-center gap-1.5 rounded-full border border-white/60 bg-white/82 px-3 py-1 font-mono-tech text-[10px] font-semibold text-slate-700 shadow-sm backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-[10.5px] dark:border-slate-700/80 dark:bg-[#101723]/84 dark:text-slate-200">
-        <Sparkles className="h-3 w-3 text-[#0f62fe] sm:h-3.5 sm:w-3.5 dark:text-sky-400" />
-        <span>YOUR CUSTOM DESIGN · DRAG TO ORBIT</span>
-      </div>
-
-      <div className="pointer-events-auto hidden w-fit flex-wrap items-center gap-3 rounded-2xl border border-white/65 bg-white/86 px-4 py-2.5 shadow-lg backdrop-blur-md md:flex dark:border-slate-700/85 dark:bg-[#101723]/88">
-        <div>
-          <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
-            Dimensions
-          </div>
-          <div className="font-mono-tech text-xs font-bold text-slate-800 dark:text-slate-100">
-            {computed.bodyHeightMm} × {computed.bodyWidthMm} × {computed.bodyThicknessMm} mm
-          </div>
-        </div>
-        <div className="h-6 w-px bg-slate-200 dark:bg-slate-700" />
-        <div>
-          <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
-            Mass / Retail
-          </div>
-          <div className="font-mono-tech text-xs font-bold text-slate-800 dark:text-slate-100">
-            {computed.totalWeightG}g · ~${computed.estimatedRetailUsd}
-          </div>
-        </div>
-        <div className="h-6 w-px bg-slate-200 dark:bg-slate-700" />
-        <button
-          type="button"
-          onClick={handleExport}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono-tech text-[11px] font-semibold transition ${
-            pngFeedback
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-900 text-white hover:bg-[#0f62fe] dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400'
-          }`}
-        >
-          {pngFeedback ? <Check className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5" />}
-          <span>{pngFeedback ? 'Saved PNG' : 'Export PNG'}</span>
-        </button>
-      </div>
-    </div>
-  );
-};
-
 export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   config,
   computed,
@@ -269,11 +218,6 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
     [featured.phone]
   );
 
-  const weightDelta = computed.totalWeightG - featured.phone.weightG;
-  const priceDelta = computed.estimatedRetailUsd - featured.phone.priceUsd;
-  const batteryDelta = config.targetBatteryMah - featured.phone.batteryMah;
-  const thickDelta = +(computed.bodyThicknessMm - featured.phone.thicknessMm).toFixed(1);
-
   const handleExport = () => {
     onExportPng();
     setPngFeedback(true);
@@ -281,20 +225,20 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   };
 
   return (
-    <aside className="flex h-full w-full flex-col border-t border-slate-200/90 bg-white/96 shadow-xl md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]">
-        {/* Top Reveal Header */}
-        <div className="flex items-center justify-between border-b border-slate-200/90 px-4 py-3 sm:px-5 sm:py-3.5 dark:border-slate-800">
+    <aside className="flex h-full w-full flex-col border-t border-white/60 bg-white/76 shadow-2xl backdrop-blur-xl md:border-t-0 md:border-l dark:border-slate-700/80 dark:bg-[#0e1522]/80">
+        {/* Unified Sandbox-Style Match Header */}
+        <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-3 sm:px-5 sm:py-3.5 dark:border-slate-800/80">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0f62fe] text-white shadow-sm sm:h-9 sm:w-9 dark:bg-sky-500 dark:text-slate-950">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0f62fe]/12 text-[#0f62fe] sm:h-9 sm:w-9 dark:bg-sky-500/15 dark:text-sky-400">
               <Sparkles className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             </div>
             <div>
-              <div className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#0f62fe] sm:text-[10px] dark:text-sky-400">
-                Build Complete · Match Found
-              </div>
               <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
-                Closest Real-World Smartphone
+                Closest Real-World Smartphone Match
               </h2>
+              <p className="font-mono-tech text-[10px] text-slate-500 dark:text-slate-400">
+                Benchmarked against real flagship hardware specs
+              </p>
             </div>
           </div>
 
@@ -304,27 +248,27 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
               soundEngine.playDropdown(false);
               onEditSteps();
             }}
-            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-lg border border-slate-200/90 bg-white/75 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-white hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             ← Edit
           </button>
         </div>
 
-        {/* Scrollable Reveal Content */}
+        {/* Scrollable Reveal Content (matches Sandbox Closest Match Card!) */}
         <div className="thin-scroll flex-1 space-y-3.5 overflow-y-auto p-4 sm:space-y-4 sm:p-5">
           {/* Featured Match Hero */}
-          <div className="rounded-2xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.06] via-transparent to-transparent p-3.5 sm:p-4 dark:border-sky-400/35 dark:from-sky-500/12">
+          <div className="rounded-xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.06] via-white/50 to-transparent p-3.5 backdrop-blur-md sm:p-4 dark:border-sky-400/35 dark:from-sky-500/12 dark:via-slate-900/30">
             <div className="flex items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded-md bg-[#0f62fe] px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase text-white dark:bg-sky-400 dark:text-slate-950">
-                    {activeIndex === 0 ? '#1 Closest Match' : `#${activeIndex + 1} Close Match`}
+                    {activeIndex === 0 ? '#1 Best Match' : `#${activeIndex + 1} Close Match`}
                   </span>
                   <span className="font-mono-tech text-[11px] text-slate-500 dark:text-slate-400">
-                    {featured.phone.brand} · {featured.phone.year} · ${featured.phone.priceUsd}
+                    {featured.phone.brand} · {featured.phone.year} · MSRP ${featured.phone.priceUsd}
                   </span>
                 </div>
-                <h3 className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+                <h3 className="mt-1.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
                   {featured.phone.name}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -332,8 +276,8 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                 </p>
               </div>
 
-              <div className="flex shrink-0 flex-col items-end rounded-xl border border-[#0f62fe]/25 bg-white/90 px-3 py-2 shadow-2xs dark:border-sky-400/25 dark:bg-slate-900/80">
-                <div className="font-mono-tech text-3xl font-extrabold leading-none text-[#0f62fe] dark:text-sky-400">
+              <div className="flex shrink-0 flex-col items-end rounded-xl border border-[#0f62fe]/25 bg-white/85 px-3 py-2 shadow-2xs dark:border-sky-400/25 dark:bg-slate-900/75">
+                <div className="font-mono-tech text-2xl font-bold leading-none text-[#0f62fe] sm:text-3xl dark:text-sky-400">
                   {featured.matchPercent}%
                 </div>
                 <span className="mt-1 font-mono-tech text-[9px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -342,8 +286,8 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
               </div>
             </div>
 
-            {/* Overlaid 5-Axis Radar Polygon Comparison + Compact Headline Stats */}
-            <div className="mt-3.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#0c121a]">
+            {/* Overlaid 5-Axis Radar Polygon Comparison + Ultra-Compact Icon Comparison Strip */}
+            <div className="mt-3 rounded-xl border border-slate-200/85 bg-white/85 p-3 dark:border-slate-800 dark:bg-[#0c121a]/85">
               <RadarScoreChart
                 scores={computed.radarScores}
                 primaryLabel="Your Design"
@@ -352,31 +296,36 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                 thermalThrottlePenalty={computed.thermalThrottlePenalty}
               />
 
-              <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-slate-100 pt-2.5 sm:grid-cols-5 dark:border-slate-800">
-                <HeadlineStat
-                  label="Display"
-                  value={`${displaySize.inches}"`}
-                  sub={`vs ${featured.phone.screenInches}"`}
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                <CompactComparePill
+                  icon={<Smartphone className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />}
+                  title="Display"
+                  mine={`${displaySize.inches}"`}
+                  theirs={`${featured.phone.screenInches}"`}
                 />
-                <HeadlineStat
-                  label="Thickness"
-                  value={`${computed.bodyThicknessMm}mm`}
-                  sub={formatSigned(thickDelta, 'mm')}
+                <CompactComparePill
+                  icon={<Layers className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />}
+                  title="Thickness"
+                  mine={`${computed.bodyThicknessMm}`}
+                  theirs={`${featured.phone.thicknessMm}mm`}
                 />
-                <HeadlineStat
-                  label="Weight"
-                  value={`${computed.totalWeightG}g`}
-                  sub={formatSigned(weightDelta, 'g')}
+                <CompactComparePill
+                  icon={<Scale className="h-3 w-3 text-slate-500 dark:text-slate-400" />}
+                  title="Weight"
+                  mine={`${computed.totalWeightG}`}
+                  theirs={`${featured.phone.weightG}g`}
                 />
-                <HeadlineStat
-                  label="Battery"
-                  value={`${(config.targetBatteryMah / 1000).toFixed(1)}k`}
-                  sub={formatSigned(batteryDelta, '')}
+                <CompactComparePill
+                  icon={<BatteryCharging className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />}
+                  title="Battery"
+                  mine={`${(config.targetBatteryMah / 1000).toFixed(1)}k`}
+                  theirs={`${(featured.phone.batteryMah / 1000).toFixed(1)}k`}
                 />
-                <HeadlineStat
-                  label="Price"
-                  value={`~$${computed.estimatedRetailUsd}`}
-                  sub={formatSigned(priceDelta, '', '$')}
+                <CompactComparePill
+                  icon={<DollarSign className="h-3 w-3 text-amber-500 dark:text-amber-400" />}
+                  title="Price"
+                  mine={`$${computed.estimatedRetailUsd}`}
+                  theirs={`$${featured.phone.priceUsd}`}
                 />
               </div>
             </div>
@@ -423,7 +372,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
           {/* Interactive Top 4 Runners-Up */}
           <div>
             <div className="mb-2 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Top 4 Matches — Click to Compare
+              Top 4 Matches — Tap to Compare
             </div>
             <div className="grid grid-cols-2 gap-2">
               {results.map((item, idx) => {
@@ -439,7 +388,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                     className={`rounded-xl border p-2.5 text-left transition ${
                       isSelected
                         ? 'border-[#0f62fe] bg-[#0f62fe]/[0.08] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                        : 'border-slate-200 bg-slate-50/75 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700'
+                        : 'border-slate-200/85 bg-white/65 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -447,10 +396,10 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                         <Smartphone className="h-3 w-3" /> #{idx + 1}
                       </span>
                       <span
-                        className={`font-mono-tech text-xs font-bold ${
+                        className={`rounded px-1.5 py-0.2 font-mono-tech text-[10px] font-bold ${
                           isSelected
-                            ? 'text-[#0f62fe] dark:text-sky-400'
-                            : 'text-slate-700 dark:text-slate-200'
+                            ? 'bg-[#0f62fe] text-white dark:bg-sky-400 dark:text-slate-950'
+                            : 'bg-slate-900 text-white dark:bg-sky-500/20 dark:text-sky-300'
                         }`}
                       >
                         {item.matchPercent}%
@@ -470,14 +419,14 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
         </div>
 
         {/* Sticky Reveal Action Footer */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/90 bg-slate-50/90 px-5 py-3.5 dark:border-slate-800 dark:bg-[#0c121b]/95">
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 bg-white/75 px-4 py-3 backdrop-blur-md sm:px-5 sm:py-3.5 dark:border-slate-800/80 dark:bg-[#0c121b]/80">
           <button
             type="button"
             onClick={() => {
               soundEngine.playModeSwitch();
               onTweakInSandbox();
             }}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0f62fe] px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0f62fe] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             <span>Tweak in Sandbox</span>
@@ -489,7 +438,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
             rel="noopener noreferrer"
             onClick={() => soundEngine.playSelect()}
             title={`Shop ${featured.phone.name} on Amazon UK`}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             <span>Buy Phone</span>
@@ -499,7 +448,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
           <button
             type="button"
             onClick={handleExport}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-2.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             {pngFeedback ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Camera className="h-3.5 w-3.5" />}
             <span>{pngFeedback ? 'Saved' : 'PNG'}</span>
@@ -511,7 +460,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
               soundEngine.playUndo();
               onBuildAnother();
             }}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Build Another</span>
@@ -521,19 +470,19 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   );
 };
 
-function formatSigned(val: number, suffix = '', prefix = ''): string {
-  if (Math.abs(val) < 0.01) return 'Exact';
-  return `${val > 0 ? '+' : '-'}${prefix}${Math.abs(val)}${suffix}`;
-}
-
-const HeadlineStat: React.FC<{
-  label: string;
-  value: string;
-  sub: string;
-}> = ({ label, value, sub }) => (
-  <div className="rounded-lg bg-slate-50 px-2 py-1.5 text-center dark:bg-slate-900/70">
-    <div className="font-mono-tech text-[8.5px] uppercase tracking-wider text-slate-400">{label}</div>
-    <div className="font-mono-tech text-[11px] font-bold text-slate-900 dark:text-white">{value}</div>
-    <div className="truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">{sub}</div>
-  </div>
+const CompactComparePill: React.FC<{
+  icon: React.ReactNode;
+  title: string;
+  mine: string;
+  theirs: string;
+}> = ({ icon, title, mine, theirs }) => (
+  <span
+    title={`${title}: Your design (${mine}) vs Match (${theirs})`}
+    className="inline-flex items-center gap-1 rounded-full border border-slate-200/85 bg-slate-50/90 px-2 py-0.5 font-mono-tech text-[10px] dark:border-slate-700/80 dark:bg-slate-900/80"
+  >
+    {icon}
+    <span className="font-bold text-slate-900 dark:text-white">{mine}</span>
+    <span className="text-[9px] text-slate-400">vs</span>
+    <span className="font-medium text-slate-600 dark:text-slate-300">{theirs}</span>
+  </span>
 );

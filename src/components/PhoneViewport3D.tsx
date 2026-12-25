@@ -66,6 +66,7 @@ interface PhoneViewport3DProps {
   onHoverPart: (id: string | null) => void;
   onColorwayChange: (id: string) => void;
   onJumpToTab: (tab: ConfigTab) => void;
+  onDoubleTapFlip?: () => void;
 }
 
 const PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -841,12 +842,45 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   onHoverPart,
   onColorwayChange,
   onJumpToTab,
+  onDoubleTapFlip,
 }) => {
   // Unified Light / Dark studio lighting: Light -> Tech Cool (default), Dark -> Dramatic Rim
   const studioLighting: StudioLightingPreset = isDark ? 'dramatic-rim' : 'tech-cool';
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const cancelAnimRef = useRef<(() => void) | null>(null);
   const captureRef = useRef<(() => HTMLCanvasElement | null) | null>(null);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
+  const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, a, [role="dialog"], [role="listbox"]')) {
+      pointerDownPosRef.current = null;
+      return;
+    }
+    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+  }, []);
+
+  const handleStagePointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!onDoubleTapFlip || !pointerDownPosRef.current) return;
+      const dx = e.clientX - pointerDownPosRef.current.x;
+      const dy = e.clientY - pointerDownPosRef.current.y;
+      pointerDownPosRef.current = null;
+      // Ignore drags/orbits
+      if (Math.hypot(dx, dy) > 12) return;
+
+      const now = performance.now();
+      const prev = lastTapRef.current;
+      if (prev && now - prev.time < 320 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 36) {
+        lastTapRef.current = null;
+        onDoubleTapFlip();
+      } else {
+        lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+      }
+    },
+    [onDoubleTapFlip]
+  );
 
   const [isPresetAnimating, setIsPresetAnimating] = useState(false);
 
@@ -961,6 +995,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
     <div
       className={`relative h-full w-full overflow-hidden select-none touch-none transition-colors duration-300 ${bgClass}`}
       style={studioBgStyle}
+      onPointerDown={handleStagePointerDown}
+      onPointerUp={handleStagePointerUp}
       onMouseDown={(e) => {
         if (e.button === 1) e.preventDefault();
       }}
@@ -1263,8 +1299,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
               : 'border-slate-300/85 bg-white/92 dark:border-slate-700/85 dark:bg-[#131a23]/92'
           }`}
         >
-          {/* Exploded View Slider */}
-          <div className="flex items-center gap-2.5">
+          {/* Exploded View Slider (Desktop/Tablet md+ — mobile uses slim vertical right-edge slider!) */}
+          <div className="hidden items-center gap-2.5 md:flex">
             <Layers
               className={`h-4 w-4 ${isDarkStage ? 'text-sky-400' : 'text-[#0f62fe] dark:text-sky-400'}`}
             />
@@ -1301,11 +1337,11 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           </div>
 
           <div
-            className={`h-7 w-px ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`}
+            className={`hidden h-7 w-px md:block ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`}
           />
 
-          {/* X-Ray / Cutaway Slider */}
-          <div className="flex items-center gap-2.5">
+          {/* X-Ray / Cutaway Slider (Desktop/Tablet md+ only — mobile auto-fades panels on Explode!) */}
+          <div className="hidden items-center gap-2.5 md:flex">
             <Eye
               className={`h-4 w-4 ${isDarkStage ? 'text-teal-400' : 'text-teal-600 dark:text-teal-400'}`}
             />
@@ -1343,7 +1379,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
 
           {/* Colorway Swatches (Always handy, highlighted in Realistic mode) */}
           <div
-            className={`h-7 w-px ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`}
+            className={`hidden h-7 w-px md:block ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`}
           />
           <div className="flex items-center gap-2">
             {isCad ? (
