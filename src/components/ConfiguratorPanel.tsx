@@ -191,10 +191,9 @@ const EXTRA_CAM_LABELS: Record<string, string> = {
 
 const PANEL_HIGHLIGHTS: Record<string, string> = {
   'ips-60': 'Backlight chin · No ultrasonic FP',
-  'oled-120': 'Thin midrange contrast balance',
+  'oled-90': 'Smooth 90Hz midrange contrast',
   'ltpo-m13': '1Hz LTPO power saver · slim bezels',
-  'ltpo-m14': 'Dual-stack tandem · uniform borders',
-  'ltpo-m15-micro': '0.72mm borderless LIPO · 4500 nits',
+  'ltpo-m15-micro': 'Tandem · 0.72mm micro-bezel · 4500 nit',
 };
 
 const SOC_SHORT: Record<string, string> = {
@@ -231,7 +230,7 @@ export const PRESET_BUILDS: {
       customFrameHex: null,
       socId: 'sd-8-elite',
       memoryId: '16-512',
-      coolingId: 'vc-med',
+      coolingId: 'vc-cryo',
       cameraLayout: 'vertical-pill',
       cameraIslandFinish: 'all-glass',
       uniformLensRings: true,
@@ -399,7 +398,7 @@ export const PRESET_BUILDS: {
     summary: '6.55" · SD 7+ Gen 3 · 5500 mAh · 2MP Macro',
     config: {
       displaySizeId: '6.55',
-      displayPanelId: 'oled-120',
+      displayPanelId: 'oled-90',
       cornerRadiusMm: 8.5,
       edgeProfile: 'flat',
       frontCameraCutout: 'punch-hole',

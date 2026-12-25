@@ -1252,11 +1252,13 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
 
   const island = computed.cameraIsland;
   const isFrameless = island.style === 'frameless-rings';
+  const isCornerMatrix = island.style === 'corner-matrix';
   const isCircular = island.style === 'circular-deco';
   const isRearScreen = island.style === 'rear-screen';
   const isWidePlateau = island.style === 'pill-visor' || isRearScreen;
   const hasBump = computed.cameraBumpMm > 0.15;
-  const showIslandPlateau = !isFrameless && (hasBump || isCircular || isWidePlateau);
+  const showIslandPlateau =
+    !isFrameless && (hasBump || isCornerMatrix || isCircular || isWidePlateau);
   const isAllGlassFlush =
     !isCad && showIslandPlateau && config.cameraIslandFinish === 'all-glass';
   const baseIslandDepth = Math.max(
@@ -1559,10 +1561,10 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   const baseFrontOpacity = Math.max(0.14, 1 - effectiveXray * 0.84);
   const isShellTransparent = effectiveXray > 0.05;
   // While Explode mode is active: black layer behind screen becomes 90% transparent (0.10 opacity)
-  // and back panel becomes 50% transparent (0.50 opacity) so internal layers gleam cleanly!
+  // and back panel becomes subtly translucent (0.72 opacity / 28% transparent) so its finish stays rich!
   const frontBackingOpacity = !isCad && isExploded ? Math.min(baseFrontOpacity, 0.1) : baseFrontOpacity;
   const isFrontBackingTransparent = isShellTransparent || (!isCad && isExploded);
-  const backOpacity = !isCad && isExploded ? Math.min(baseBackOpacity, 0.5) : baseBackOpacity;
+  const backOpacity = !isCad && isExploded ? Math.min(baseBackOpacity, 0.72) : baseBackOpacity;
   const isBackPanelTransparent = isShellTransparent || (!isCad && isExploded);
   const frontOpacity = baseFrontOpacity;
   // CAD mode automatically enables No Screen front cutaway when unexploded so internals are unobstructed!

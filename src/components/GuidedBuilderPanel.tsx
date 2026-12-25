@@ -195,10 +195,9 @@ const EXTRA_CAM_LABELS: Record<string, string> = {
 
 const PANEL_HIGHLIGHTS: Record<string, string> = {
   'ips-60': 'Backlight chin · No ultrasonic FP',
-  'oled-120': 'Thin midrange contrast balance',
+  'oled-90': 'Smooth 90Hz midrange contrast',
   'ltpo-m13': '1Hz LTPO power saver · slim bezels',
-  'ltpo-m14': 'Dual-stack tandem · uniform borders',
-  'ltpo-m15-micro': '0.72mm borderless LIPO · 4500 nits',
+  'ltpo-m15-micro': 'Tandem · 0.72mm micro-bezel · 4500 nit',
 };
 
 const SOC_SHORT: Record<string, string> = {

@@ -1323,7 +1323,9 @@ export function computePhone(config: PhoneConfig): ComputedPhone {
     ? 20
     : displayPanel.refreshRate.includes('120')
       ? 18
-      : 6;
+      : displayPanel.refreshRate.includes('90')
+        ? 13
+        : 6;
   const displayTypePts = displayPanel.type === 'OLED' ? 22 : 6;
   const displayNitsPts = Math.min(30, (displayPanel.brightnessNits / 4500) * 30);
   const displayBezelPts = Math.max(

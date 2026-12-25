@@ -225,6 +225,42 @@ export function App() {
     };
   }, [isMoreMenuOpen]);
 
+  // Phone Back button / swipe-back exits Full-Screen 3D cleanly instead of navigating away!
+  const fullscreenHistoryPushedRef = useRef<boolean>(false);
+
+  const handleToggleMobileFullscreen = useCallback(() => {
+    soundEngine.playModeSwitch();
+    setIsMobile3DFullscreen((prev) => {
+      const next = !prev;
+      if (next) {
+        try {
+          window.history.pushState({ phonecadFullscreen3D: true }, '');
+          fullscreenHistoryPushedRef.current = true;
+        } catch {
+          // Ignore history errors in restricted environments
+        }
+      } else if (fullscreenHistoryPushedRef.current) {
+        fullscreenHistoryPushedRef.current = false;
+        if (window.history.state?.phonecadFullscreen3D) {
+          window.history.back();
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (isMobile3DFullscreen) {
+        fullscreenHistoryPushedRef.current = false;
+        soundEngine.playModeSwitch();
+        setIsMobile3DFullscreen(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isMobile3DFullscreen]);
+
   // Close mobile specs drawer on Escape
   useEffect(() => {
     if (!isMobileSpecsOpen) return;
@@ -951,117 +987,78 @@ export function App() {
       : 'border-white/65 bg-white/78 text-slate-800 dark:border-slate-700/80 dark:bg-[#101723]/80 dark:text-slate-100';
 
     return (
-      <div className="pointer-events-none safe-top absolute inset-x-1.5 top-2 z-30 flex items-center justify-between gap-1 md:hidden">
-        {/* Top-Left: Specs Button (replaces PhoneCAD logo!) + CAD/Studio Toggle */}
-        <div className="pointer-events-auto flex min-w-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playDropdown(true);
-              setIsMobileSpecsOpen(true);
-            }}
-            aria-label="Open Engineering Readout and 5-Axis Radar Specs"
-            className={`flex shrink-0 items-center gap-1 rounded-xl border px-2 py-1.5 font-mono-tech text-[10.5px] font-bold shadow-sm backdrop-blur-md transition active:scale-95 ${pillSurface}`}
-          >
-            <SlidersHorizontal className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />
-            <span>Specs</span>
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                computed.isFeasible ? 'bg-emerald-500' : 'bg-rose-500'
+      <div className="pointer-events-none safe-top absolute inset-x-2 top-2 z-30 flex items-center gap-1 md:hidden">
+        {/* Specs Button (replaces PhoneCAD logo) */}
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playDropdown(true);
+            setIsMobileSpecsOpen(true);
+          }}
+          aria-label="Open Engineering Readout and 5-Axis Radar Specs"
+          className={`pointer-events-auto flex shrink-0 items-center justify-center gap-1 rounded-xl border px-2 py-1.5 font-mono-tech text-[10px] font-bold shadow-sm backdrop-blur-md transition active:scale-95 ${pillSurface}`}
+        >
+          <SlidersHorizontal className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />
+          <span>Specs</span>
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              computed.isFeasible ? 'bg-emerald-500' : 'bg-rose-500'
+            }`}
+          />
+        </button>
+
+        {/* CAD / Studio Segmented Pill (expands to span available width cleanly) */}
+        {showViewportToolbar ? (
+          <div className={`pointer-events-auto flex min-w-0 flex-1 items-center overflow-hidden rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+            <button
+              type="button"
+              onClick={() => handleRenderModeChange('cad')}
+              className={`flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-[10px] font-semibold transition ${
+                renderMode === 'cad'
+                  ? 'bg-[#0f62fe] text-white shadow-xs dark:bg-sky-500 dark:text-slate-950'
+                  : 'opacity-75 hover:opacity-100'
               }`}
-            />
-          </button>
+            >
+              <Box className="h-3 w-3 shrink-0" />
+              <span>CAD</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRenderModeChange('realistic')}
+              className={`flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-[10px] font-semibold transition ${
+                renderMode === 'realistic'
+                  ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-950'
+                  : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              <Sparkles className="h-3 w-3 shrink-0" />
+              <span>Studio</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex-1" />
+        )}
 
-          {showViewportToolbar && (
-            <div className={`flex shrink-0 items-center rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
-              <button
-                type="button"
-                onClick={() => handleRenderModeChange('cad')}
-                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-semibold transition ${
-                  renderMode === 'cad'
-                    ? 'bg-[#0f62fe] text-white shadow-xs dark:bg-sky-500 dark:text-slate-950'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
-              >
-                <Box className="h-3 w-3" />
-                <span>CAD</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRenderModeChange('realistic')}
-                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-semibold transition ${
-                  renderMode === 'realistic'
-                    ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-950'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>Studio</span>
-              </button>
-            </div>
-          )}
-        </div>
+        {/* Explode + Theme + Icon-Only Full-Screen 3D Pill */}
+        {showViewportToolbar ? (
+          <div className={`pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playToggle(!isExplodeOpen && explode < 0.05);
+                handleToggleExplode();
+              }}
+              aria-label="Explode Hardware Layers"
+              aria-pressed={isExplodeOpen || explode > 0.02}
+              className={`flex items-center justify-center rounded-lg px-1.5 py-1 font-mono-tech text-[10px] font-semibold transition ${
+                isExplodeOpen || explode > 0.02
+                  ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                  : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+            </button>
 
-        {/* Top-Right: Floating Explode + Theme + Full-Screen 3D + Match % + ⋯ */}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1">
-          {showViewportToolbar ? (
-            <div className={`flex items-center gap-0.5 rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playToggle(!isExplodeOpen && explode < 0.05);
-                  handleToggleExplode();
-                }}
-                aria-label="Explode Hardware Layers"
-                aria-pressed={isExplodeOpen || explode > 0.02}
-                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 font-mono-tech text-[10px] font-semibold transition ${
-                  isExplodeOpen || explode > 0.02
-                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'opacity-80 hover:opacity-100'
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playToggle(!isDark);
-                  setIsDark((d) => !d);
-                }}
-                aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
-                aria-pressed={isDark}
-                className={`rounded-lg p-1 transition ${
-                  isDark ? 'bg-amber-400/20 text-amber-300' : 'opacity-80 hover:opacity-100'
-                }`}
-              >
-                {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playModeSwitch();
-                  setIsMobile3DFullscreen((f) => !f);
-                }}
-                aria-label={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Expand Full-Screen 3D'}
-                className={`flex items-center gap-0.5 rounded-lg px-1 py-1 font-mono-tech text-[10px] font-semibold transition ${
-                  isMobile3DFullscreen
-                    ? 'bg-[#0f62fe] px-1.5 text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'opacity-80 hover:opacity-100'
-                }`}
-              >
-                {isMobile3DFullscreen ? (
-                  <>
-                    <Minimize2 className="h-3.5 w-3.5" />
-                    <span>Done</span>
-                  </>
-                ) : (
-                  <Maximize2 className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </div>
-          ) : (
             <button
               type="button"
               onClick={() => {
@@ -1069,40 +1066,75 @@ export function App() {
                 setIsDark((d) => !d);
               }}
               aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
-              className={`flex items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
+              aria-pressed={isDark}
+              className={`flex items-center justify-center rounded-lg px-1.5 py-1 transition ${
+                isDark ? 'bg-amber-400/20 text-amber-300' : 'opacity-80 hover:opacity-100'
+              }`}
             >
-              {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5" />}
+              {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
-          )}
 
+            <button
+              type="button"
+              onClick={handleToggleMobileFullscreen}
+              aria-label={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Expand Full-Screen 3D'}
+              title={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Full-Screen 3D'}
+              className={`flex items-center justify-center rounded-lg px-1.5 py-1 transition ${
+                isMobile3DFullscreen
+                  ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                  : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {isMobile3DFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        ) : (
           <button
             type="button"
             onClick={() => {
-              soundEngine.playDropdown(true);
-              setIsMatcherOpen(true);
+              soundEngine.playToggle(!isDark);
+              setIsDark((d) => !d);
             }}
-            aria-label="Find Closest Real-World Smartphone Match"
-            className={`flex items-center gap-0.5 rounded-xl border px-1.5 py-1.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] shadow-sm backdrop-blur-md transition active:scale-95 dark:text-sky-300 ${pillSurface}`}
+            aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
+            className={`pointer-events-auto flex shrink-0 items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
           >
-            <Smartphone className="h-3 w-3 shrink-0" />
-            <span>{topMatch.matchPercent}%</span>
+            {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
+        )}
 
-          <div ref={moreMenuMobileRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playDropdown(!isMoreMenuOpen);
-                setIsMoreMenuOpen((o) => !o);
-              }}
-              aria-label="More Tools & Actions"
-              aria-expanded={isMoreMenuOpen}
-              className={`flex items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
-            >
-              <MoreHorizontal className="h-3.5 w-3.5" />
-            </button>
-            {isMoreMenuOpen && renderMoreMenuDropdown()}
-          </div>
+        {/* Match % Pill */}
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playDropdown(true);
+            setIsMatcherOpen(true);
+          }}
+          aria-label="Find Closest Real-World Smartphone Match"
+          className={`pointer-events-auto flex shrink-0 items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] shadow-sm backdrop-blur-md transition active:scale-95 dark:text-sky-300 ${pillSurface}`}
+        >
+          <Smartphone className="h-3 w-3 shrink-0" />
+          <span>{topMatch.matchPercent}%</span>
+        </button>
+
+        {/* Overflow ⋯ Pill */}
+        <div ref={moreMenuMobileRef} className="pointer-events-auto relative shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playDropdown(!isMoreMenuOpen);
+              setIsMoreMenuOpen((o) => !o);
+            }}
+            aria-label="More Tools & Actions"
+            aria-expanded={isMoreMenuOpen}
+            className={`flex items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" />
+          </button>
+          {isMoreMenuOpen && renderMoreMenuDropdown()}
         </div>
       </div>
     );
