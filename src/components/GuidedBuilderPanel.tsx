@@ -1414,10 +1414,97 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
             </SectionGroup>
           </>
         )}
+
+        {/* === INLINE MOBILE STEP NAVIGATION AT BOTTOM OF EACH MENU (frees sticky space on 60:40 split!) === */}
+        <div className="mt-4 border-t border-slate-200/85 pt-3 pb-1 md:hidden dark:border-slate-800">
+          {isLastCoreStep ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playModeSwitch();
+                  onFinishBuild();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f62fe] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Keep Defaults &amp; Find My Match</span>
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playDropdown(false);
+                    onSelectStep(stepIndex - 1);
+                  }}
+                  className="flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playDropdown(true);
+                    onSelectStep(stepIndex + 1);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:border-[#0f62fe]/40 hover:text-[#0f62fe] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <span>Customize Style &amp; Extras</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playDropdown(false);
+                  if (stepIndex === 0) {
+                    onBackToStart();
+                  } else {
+                    onSelectStep(stepIndex - 1);
+                  }
+                }}
+                className="flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{stepIndex === 0 ? 'Welcome' : 'Back'}</span>
+              </button>
+
+              {isFinalStep ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playModeSwitch();
+                    onFinishBuild();
+                  }}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0f62fe] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Find My Closest Match</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playDropdown(true);
+                    onSelectStep(stepIndex + 1);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0f62fe] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950"
+                >
+                  <span>Next: {nextStep?.shortLabel}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* === STICKY STEP NAVIGATION FOOTER === */}
-      <div className="border-t border-slate-200/90 bg-white p-3 dark:border-slate-800 dark:bg-[#10161e]">
+      {/* === STICKY STEP NAVIGATION FOOTER (Desktop / Tablet md+ only) === */}
+      <div className="hidden border-t border-slate-200/90 bg-white p-3 md:block dark:border-slate-800 dark:bg-[#10161e]">
         {isLastCoreStep ? (
           <div className="space-y-1.5">
             <button

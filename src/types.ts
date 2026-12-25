@@ -1,4 +1,4 @@
-export type AppMode = 'build' | 'sandbox' | 'challenges';
+export type AppMode = 'build' | 'sandbox';
 export type BuildPhase = 'start' | 'steps' | 'scanning' | 'reveal';
 export type RenderMode = 'cad' | 'realistic';
 export type StudioLightingPreset = 'clean-studio' | 'dramatic-rim' | 'warm-daylight' | 'tech-cool';

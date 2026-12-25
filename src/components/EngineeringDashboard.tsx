@@ -1,26 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   BatteryCharging,
-  Check,
   CheckCircle2,
-  ChevronDown,
   Flame,
   Info,
   Layers,
   Scale,
   Smartphone,
-  Trophy,
   XCircle,
 } from 'lucide-react';
-import { CHALLENGES } from '../data/challenges';
-import { AppMode, Challenge, ComputedPhone, PhoneConfig } from '../types';
+import { ComputedPhone, PhoneConfig } from '../types';
 import { RadarScoreChart } from './RadarScoreChart';
 
 interface EngineeringDashboardProps {
-  mode: AppMode;
-  activeChallenge: Challenge;
-  onSelectChallenge: (challenge: Challenge) => void;
   config: PhoneConfig;
   computed: ComputedPhone;
   onOpenMatcher: () => void;
@@ -28,44 +21,13 @@ interface EngineeringDashboardProps {
 }
 
 export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
-  mode,
-  activeChallenge,
-  onSelectChallenge,
   config,
   computed,
   onOpenMatcher,
   hideHeader = false,
 }) => {
-  const [challengeMenuOpen, setChallengeMenuOpen] = useState(false);
   const [hoveredBomLabel, setHoveredBomLabel] = useState<string | null>(null);
-  const challengeRef = useRef<HTMLDivElement>(null);
   const noticesRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!challengeMenuOpen) return;
-    const onMouseDown = (e: MouseEvent) => {
-      if (challengeRef.current && !challengeRef.current.contains(e.target as Node)) {
-        setChallengeMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setChallengeMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [challengeMenuOpen]);
-
-  const challengeResults = activeChallenge.rules.map((r) => ({
-    label: r.label,
-    passed: r.check(config, computed),
-    actual: r.actualText(config, computed),
-  }));
-  const passedCount = challengeResults.filter((r) => r.passed).length;
-  const allChallengePassed = passedCount === challengeResults.length;
 
   const isFlushBack = computed.cameraBumpMm <= 0.6;
   const errorWarnings = computed.warnings.filter((w) => w.severity === 'error');
@@ -130,156 +92,6 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
             ))}
           </div>
         )}
-        {/* === CHALLENGE BRIEF PANEL (WHEN IN CHALLENGES MODE) === */}
-        {mode === 'challenges' && (
-          <div
-            className={`rounded-xl border p-3 transition ${
-              allChallengePassed
-                ? 'border-emerald-500/60 bg-emerald-500/[0.07] dark:bg-emerald-500/10'
-                : 'border-[#0f62fe]/35 bg-[#0f62fe]/[0.04] dark:border-sky-500/35 dark:bg-sky-500/[0.08]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Trophy
-                  className={`h-4 w-4 ${
-                    allChallengePassed ? 'text-emerald-500' : 'text-[#0f62fe] dark:text-sky-400'
-                  }`}
-                />
-                <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  {allChallengePassed
-                    ? 'Brief Passed!'
-                    : `Brief · ${passedCount}/${challengeResults.length}`}
-                </span>
-              </div>
-
-              {/* Custom Challenge Selector Dropdown */}
-              <div ref={challengeRef} className="relative">
-                <button
-                  type="button"
-                  aria-label="Select Engineering Challenge"
-                  aria-expanded={challengeMenuOpen}
-                  aria-haspopup="listbox"
-                  onClick={() => setChallengeMenuOpen((o) => !o)}
-                  className="flex max-w-[160px] items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 font-mono-tech text-[10px] font-medium text-slate-800 transition hover:border-[#0f62fe] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-sky-400"
-                >
-                  <span className="truncate">{activeChallenge.title}</span>
-                  <ChevronDown
-                    className={`h-3 w-3 shrink-0 text-slate-400 transition-transform ${
-                      challengeMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {challengeMenuOpen && (
-                  <div
-                    role="listbox"
-                    aria-label="Engineering Challenges"
-                    className="absolute right-0 z-40 mt-1 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-[#131b25]"
-                  >
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {CHALLENGES.map((c) => {
-                        const selected = c.id === activeChallenge.id;
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            role="option"
-                            aria-selected={selected}
-                            onClick={() => {
-                              onSelectChallenge(c);
-                              setChallengeMenuOpen(false);
-                            }}
-                            className={`flex w-full items-start justify-between gap-2 px-3 py-2 text-left transition ${
-                              selected
-                                ? 'bg-[#0f62fe]/8 dark:bg-sky-500/15'
-                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">
-                                  {c.title}
-                                </span>
-                                <span className="shrink-0 rounded bg-slate-100 px-1 py-0.2 font-mono-tech text-[9px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                  {c.difficulty}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
-                                {c.subtitle}
-                              </p>
-                            </div>
-                            {selected && (
-                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0f62fe] dark:text-sky-400" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
-                {activeChallenge.title}
-              </div>
-              <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase text-slate-600 ring-1 ring-slate-200/80 dark:bg-slate-900/80 dark:text-slate-300 dark:ring-slate-700">
-                {activeChallenge.difficulty}
-              </span>
-            </div>
-            <p className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
-              {activeChallenge.description}
-            </p>
-
-            {/* Challenge progress bar */}
-            <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  allChallengePassed ? 'bg-emerald-500' : 'bg-[#0f62fe] dark:bg-sky-400'
-                }`}
-                style={{ width: `${(passedCount / Math.max(1, challengeResults.length)) * 100}%` }}
-              />
-            </div>
-
-            <div className="mt-2.5 space-y-1.5">
-              {challengeResults.map((rule, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-white/85 px-2.5 py-1.5 text-[11px] ring-1 ring-slate-200/60 dark:bg-slate-900/75 dark:ring-slate-800"
-                >
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    {rule.passed ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    ) : (
-                      <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
-                    )}
-                    <span
-                      className={`truncate ${
-                        rule.passed
-                          ? 'text-slate-600 dark:text-slate-300'
-                          : 'font-medium text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      {rule.label}
-                    </span>
-                  </div>
-                  <span
-                    className={`shrink-0 font-mono-tech text-[10px] font-semibold ${
-                      rule.passed
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }`}
-                  >
-                    {rule.actual}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* === PRIMARY COST & MASS HERO === */}
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-slate-200/90 bg-slate-50/75 p-3 dark:border-slate-800 dark:bg-[#141c26]">

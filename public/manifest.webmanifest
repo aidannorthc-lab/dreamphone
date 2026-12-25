@@ -1,0 +1,18 @@
+{
+  "name": "PhoneCAD — Parametric Smartphone Designer",
+  "short_name": "PhoneCAD",
+  "description": "Design your custom smartphone in interactive 3D with real hardware physics tradeoffs.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#f6f5f0",
+  "background_color": "#f6f5f0",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -350,13 +350,14 @@ const StudioLightingRig: React.FC<{
   floorY: number;
   hideFloor?: boolean;
   isMobileGpu?: boolean;
-}> = ({ preset, isDark, floorY, hideFloor = false, isMobileGpu = false }) => {
+}> = ({ preset, isDark, floorY, hideFloor = false }) => {
   const cfg = getStudioStageConfig(preset, isDark);
   const shadowTex = useMemo(() => createSoftContactShadowTexture(), []);
-  const shadowRes: [number, number] = isMobileGpu ? [1024, 1024] : [2048, 2048];
-  const envRes = isMobileGpu ? 256 : 512;
-  const reflectorRes = isMobileGpu ? 512 : 1024;
-  const reflectorBlur: [number, number] = isMobileGpu ? [256, 256] : cfg.blur;
+  // Keep full crisp studio fidelity on both mobile and desktop!
+  const shadowRes: [number, number] = [2048, 2048];
+  const envRes = 512;
+  const reflectorRes = 1024;
+  const reflectorBlur: [number, number] = cfg.blur;
 
   useEffect(() => {
     return () => {
@@ -953,7 +954,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   const floorY = 0.75 - computed.bodyHeightMm * 0.05 - 0.42;
   const errorWarnings = computed.warnings.filter((w) => w.severity === 'error');
 
-  const distanceScale = isCompactViewport ? 1.15 : 1;
+  // With 60:40 mobile split favouring the 3D phone, keep camera close & commanding!
+  const distanceScale = isCompactViewport ? 1.03 : 1;
 
   return (
     <div
@@ -1041,10 +1043,10 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
         </div>
       )}
 
-      {/* THREE.JS INTERACTIVE CANVAS */}
+      {/* THREE.JS INTERACTIVE CANVAS (Full Retina DPR on both mobile and desktop!) */}
       <Canvas
         shadows
-        dpr={isMobileGpu ? [1, 1.5] : [1, 2]}
+        dpr={[1, 2]}
         camera={{
           position: [
             PRESET_POSITIONS['iso-rear'][0] * distanceScale,
@@ -1059,7 +1061,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           antialias: true,
           alpha: true,
           preserveDrawingBuffer: true,
-          powerPreference: isMobileGpu ? 'default' : 'high-performance',
+          powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,
         }}

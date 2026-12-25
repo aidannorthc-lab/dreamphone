@@ -5,7 +5,6 @@ import {
   Cpu,
   Layers,
   Sparkles,
-  Trophy,
   Wrench,
 } from 'lucide-react';
 import { REAL_PHONES } from '../data/realPhones';
@@ -16,7 +15,6 @@ interface BuildStartOverlayProps {
   onStartFresh: () => void;
   onResumeBuild: () => void;
   onOpenSandbox: () => void;
-  onOpenChallenges: () => void;
 }
 
 export const BuildStartOverlay: React.FC<BuildStartOverlayProps> = ({
@@ -24,7 +22,6 @@ export const BuildStartOverlay: React.FC<BuildStartOverlayProps> = ({
   onStartFresh,
   onResumeBuild,
   onOpenSandbox,
-  onOpenChallenges,
 }) => {
   return (
     <div className="pointer-events-none safe-bottom absolute inset-0 z-20 flex items-center justify-center p-3 sm:p-6">
@@ -107,8 +104,8 @@ export const BuildStartOverlay: React.FC<BuildStartOverlayProps> = ({
           )}
         </div>
 
-        {/* Subtle Mode Shortcuts */}
-        <div className="mt-5 flex items-center justify-center gap-4 border-t border-slate-200/80 pt-4 text-xs dark:border-slate-700/70">
+        {/* Subtle Mode Shortcut (Desktop/Tablet md+ only — mobile guides straight through Build -> Tweak in Sandbox!) */}
+        <div className="mt-5 hidden items-center justify-center border-t border-slate-200/80 pt-4 text-xs md:flex dark:border-slate-700/70">
           <button
             type="button"
             onClick={() => {
@@ -119,18 +116,6 @@ export const BuildStartOverlay: React.FC<BuildStartOverlayProps> = ({
           >
             <Wrench className="h-3.5 w-3.5" />
             <span>Open Sandbox</span>
-          </button>
-          <span className="h-3.5 w-px bg-slate-300 dark:bg-slate-700" />
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playModeSwitch();
-              onOpenChallenges();
-            }}
-            className="inline-flex items-center gap-1.5 font-medium text-slate-600 transition hover:text-[#0f62fe] dark:text-slate-300 dark:hover:text-sky-400"
-          >
-            <Trophy className="h-3.5 w-3.5" />
-            <span>Engineering Challenges</span>
           </button>
         </div>
       </div>

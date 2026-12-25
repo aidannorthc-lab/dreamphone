@@ -15,7 +15,6 @@ import {
   Smartphone,
   Sparkles,
   Sun,
-  Trophy,
   X,
 } from 'lucide-react';
 
@@ -30,7 +29,7 @@ const GUIDE_TABS: { id: GuideTabId; label: string; icon: React.ReactNode }[] = [
   { id: 'physics', label: 'Physics & Flow', icon: <Cpu className="h-3.5 w-3.5" /> },
   { id: 'viewport', label: '3D & Studio', icon: <Eye className="h-3.5 w-3.5" /> },
   { id: 'custom', label: 'Optics & Glyph', icon: <Sparkles className="h-3.5 w-3.5" /> },
-  { id: 'modes', label: 'Challenges & Match', icon: <Trophy className="h-3.5 w-3.5" /> },
+  { id: 'modes', label: 'Modes & Match', icon: <Smartphone className="h-3.5 w-3.5" /> },
 ];
 
 export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose }) => {
@@ -256,16 +255,16 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
             <div className="space-y-4">
               <div className="space-y-2.5">
                 <ModeCard
-                  icon={<Sliders className="h-4 w-4 text-[#0f62fe] dark:text-sky-400" />}
+                  icon={<Layers className="h-4 w-4 text-[#0f62fe] dark:text-sky-400" />}
+                  badge="Guided"
+                  title="Guided Build Mode"
+                  detail="Assemble your dream smartphone step by step from footprint and cameras to silicon, battery, screen, and finish — then reveal your closest real-world match."
+                />
+                <ModeCard
+                  icon={<Sliders className="h-4 w-4 text-amber-500" />}
                   badge="Open-Ended"
                   title="Sandbox Mode"
                   detail="Build anything from a 5.8″ pocket purist phone with a 3.5mm jack and microSD slot to a 6.9″ 1-inch periscope camera monster—with live BOM, retail pricing, and thermal feedback."
-                />
-                <ModeCard
-                  icon={<Trophy className="h-4 w-4 text-amber-500" />}
-                  badge="6 Briefs"
-                  title="Engineering Challenges"
-                  detail="Switch to Challenges in the top header to tackle real hardware briefs: The $499 Flagship Killer, Pocket Powerhouse, No-Bump Enthusiast, Razor-Thin Engineering, Cinema Camera Monster, and Sub-$350 Everyday Champ."
                 />
                 <ModeCard
                   icon={<Smartphone className="h-4 w-4 text-emerald-500" />}
