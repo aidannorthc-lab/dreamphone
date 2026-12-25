@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bookmark,
   Box,
   Camera,
   Check,
@@ -18,6 +19,7 @@ import {
   RotateCcw,
   RotateCw,
   Ruler,
+  Share2,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -33,7 +35,16 @@ import {
   BuildRevealOverlay,
   BuildScannerOverlay,
 } from './components/BuildRevealOverlay';
+import { SavedPhonesModal } from './components/SavedPhonesModal';
 import { CURRENCY_LIST, useCurrency } from './utils/currency';
+import {
+  SavedPhoneEntry,
+  copyOrShareBuildLink,
+  createSavedPhoneEntry,
+  loadSavedPhones,
+  parseSharedBuildFromUrl,
+  persistSavedPhones,
+} from './utils/savedPhones';
 import { BuildStartOverlay } from './components/BuildStartOverlay';
 import { ClosestPhoneModal } from './components/ClosestPhoneModal';
 import { ConfiguratorPanel, PRESET_BUILDS } from './components/ConfiguratorPanel';
@@ -79,12 +90,21 @@ const SHORTCUT_VIEWS: CameraPreset[] = [
 ];
 
 export function App() {
-  const [config, setConfig] = useState<PhoneConfig>(() => createDefaultConfig());
+  const [sharedInitial] = useState(() => parseSharedBuildFromUrl());
+  const [config, setConfig] = useState<PhoneConfig>(() =>
+    sharedInitial ? sharedInitial.config : createDefaultConfig()
+  );
   const [history, setHistory] = useState<PhoneConfig[]>([]);
-  const [mode, setMode] = useState<AppMode>('build');
+  const [mode, setMode] = useState<AppMode>(() => (sharedInitial ? 'sandbox' : 'build'));
   const [buildPhase, setBuildPhase] = useState<BuildPhase>('start');
   const [buildStep, setBuildStep] = useState<number>(0);
-  const [hasStartedBuild, setHasStartedBuild] = useState<boolean>(false);
+  const [hasStartedBuild, setHasStartedBuild] = useState<boolean>(() => Boolean(sharedInitial));
+  const [savedPhones, setSavedPhones] = useState<SavedPhoneEntry[]>(() => loadSavedPhones());
+  const [isSavedPhonesOpen, setIsSavedPhonesOpen] = useState<boolean>(false);
+  const [sharedLinkCopied, setSharedLinkCopied] = useState<boolean>(false);
+  const [sharedBannerName, setSharedBannerName] = useState<string | null>(() =>
+    sharedInitial ? sharedInitial.name ?? 'Shared Custom Phone' : null
+  );
   const [renderMode, setRenderMode] = useState<RenderMode>('realistic');
   const [isDark, setIsDark] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -572,6 +592,57 @@ export function App() {
     buildPhase,
   ]);
 
+  const handleSaveCurrentPhone = useCallback(
+    (customName?: string) => {
+      const entry = createSavedPhoneEntry(
+        config,
+        computed,
+        topMatch.phone.name,
+        topMatch.matchPercent,
+        customName
+      );
+      setSavedPhones((prev) => {
+        const next = [entry, ...prev];
+        persistSavedPhones(next);
+        return next;
+      });
+    },
+    [config, computed, topMatch]
+  );
+
+  const handleLoadSavedPhone = useCallback((entry: SavedPhoneEntry) => {
+    setHistory((h) => [...h.slice(-29), config]);
+    setConfig({ ...entry.config });
+    setHasStartedBuild(true);
+    setMode('sandbox');
+    setRenderMode('realistic');
+    setExplode(0);
+    setXray(0);
+    setCameraPreset('iso-rear');
+    setPresetTick((t) => t + 1);
+    setSelectedPartId(null);
+  }, [config]);
+
+  const handleDeleteSavedPhone = useCallback((id: string) => {
+    setSavedPhones((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      persistSavedPhones(next);
+      return next;
+    });
+  }, []);
+
+  const handleShareCurrentLink = useCallback(
+    async (customName?: string) => {
+      const res = await copyOrShareBuildLink(config, customName);
+      if (res.shared) {
+        soundEngine.playSelect();
+        setSharedLinkCopied(true);
+        window.setTimeout(() => setSharedLinkCopied(false), 2000);
+      }
+    },
+    [config]
+  );
+
   const handleCopySpec = async () => {
     const sz = findById(DISPLAY_SIZES, config.displaySizeId);
     const panel = findById(DISPLAY_PANELS, config.displayPanelId);
@@ -956,6 +1027,44 @@ export function App() {
         <span className="font-mono-tech text-[10px] text-slate-400">
           {soundEnabled ? 'ON' : 'OFF'}
         </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          handleShareCurrentLink();
+          setIsMoreMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        <span className="flex items-center gap-2">
+          {sharedLinkCopied ? (
+            <Check className="h-3.5 w-3.5 text-emerald-500" />
+          ) : (
+            <Share2 className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+          )}
+          <span>{sharedLinkCopied ? 'Link Copied!' : 'Share Phone Link'}</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          soundEngine.playDropdown(true);
+          setIsSavedPhonesOpen(true);
+          setIsMoreMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        <span className="flex items-center gap-2">
+          <Bookmark className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+          <span>Saved Phones</span>
+        </span>
+        {savedPhones.length > 0 && (
+          <span className="rounded bg-[#0f62fe]/12 px-1.5 py-0.2 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:bg-sky-500/20 dark:text-sky-300">
+            {savedPhones.length}
+          </span>
+        )}
       </button>
 
       <button
@@ -1622,6 +1731,32 @@ export function App() {
           </button>
 
           <button
+            onClick={() => {
+              soundEngine.playDropdown(true);
+              setIsSavedPhonesOpen(true);
+            }}
+            title="Saved Phones"
+            className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-[#0f62fe] hover:text-[#0f62fe] lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-sky-300"
+          >
+            <Bookmark className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+            {savedPhones.length > 0 && (
+              <span className="font-mono-tech text-[10px] font-bold">{savedPhones.length}</span>
+            )}
+          </button>
+
+          <button
+            onClick={() => handleShareCurrentLink()}
+            title="Copy Shareable Phone Link"
+            className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            {sharedLinkCopied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
             onClick={handleCopySpec}
             title="Copy Spec Sheet to Clipboard"
             className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -1731,8 +1866,10 @@ export function App() {
             {buildPhase === 'start' && (
               <BuildStartOverlay
                 hasStartedBefore={hasStartedBuild}
+                savedCount={savedPhones.length}
                 onStartFresh={handleStartFreshBuild}
                 onResumeBuild={handleResumeBuild}
+                onOpenSavedPhones={() => setIsSavedPhonesOpen(true)}
               />
             )}
 
@@ -1785,6 +1922,9 @@ export function App() {
                 computed={computed}
                 isSheetExpanded={isRevealSheetExpanded}
                 onToggleSheetExpanded={setIsRevealSheetExpanded}
+                savedCount={savedPhones.length}
+                onSavePhone={handleSaveCurrentPhone}
+                onOpenSavedPhones={() => setIsSavedPhonesOpen(true)}
                 onTweakInSandbox={handleTweakInSandbox}
                 onBuildAnother={handleStartFreshBuild}
                 onEditSteps={() => {
@@ -1926,7 +2066,49 @@ export function App() {
         onClose={() => setIsMatcherOpen(false)}
         config={config}
         computed={computed}
+        onSavePhone={() => handleSaveCurrentPhone()}
       />
+
+      {/* === SAVED PHONES GARAGE MODAL === */}
+      <SavedPhonesModal
+        isOpen={isSavedPhonesOpen}
+        onClose={() => setIsSavedPhonesOpen(false)}
+        savedPhones={savedPhones}
+        onLoadPhone={handleLoadSavedPhone}
+        onDeletePhone={handleDeleteSavedPhone}
+        onSaveCurrent={
+          mode === 'sandbox' || buildPhase !== 'start'
+            ? () => handleSaveCurrentPhone()
+            : undefined
+        }
+      />
+
+      {/* === SHARED LINK LOADED TOAST BANNER === */}
+      {sharedBannerName && (
+        <div className="pointer-events-auto fixed top-14 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-[#0f62fe]/35 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-lg backdrop-blur-md dark:border-sky-400/35 dark:bg-[#111824]/95 dark:text-slate-100">
+          <Share2 className="h-3.5 w-3.5 shrink-0 text-[#0f62fe] dark:text-sky-400" />
+          <span className="truncate">Viewing shared build: {sharedBannerName}</span>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playSelect();
+              handleSaveCurrentPhone(sharedBannerName);
+              setSharedBannerName(null);
+            }}
+            className="shrink-0 rounded-full bg-[#0f62fe] px-2.5 py-0.5 text-[10.5px] font-bold text-white transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={() => setSharedBannerName(null)}
+            aria-label="Dismiss shared build banner"
+            className="shrink-0 rounded-full p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* === INTERACTIVE TUTORIAL / GUIDE MODAL === */}
       <TutorialModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />

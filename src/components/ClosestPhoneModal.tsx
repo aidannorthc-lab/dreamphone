@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BatteryCharging,
+  Bookmark,
   Check,
   Cpu,
   Diff,
@@ -9,6 +10,7 @@ import {
   Layers,
   Radar,
   Scale,
+  Share2,
   ShoppingBag,
   Smartphone,
   Sparkles,
@@ -23,6 +25,7 @@ import {
 } from '../data/realPhones';
 import { ComputedPhone, PhoneConfig } from '../types';
 import { useCurrency } from '../utils/currency';
+import { copyOrShareBuildLink } from '../utils/savedPhones';
 import { soundEngine } from '../utils/soundEngine';
 import { RadarScoreChart } from './RadarScoreChart';
 
@@ -31,6 +34,7 @@ interface ClosestPhoneModalProps {
   onClose: () => void;
   config: PhoneConfig;
   computed: ComputedPhone;
+  onSavePhone?: () => void;
 }
 
 const MODAL_SCAN_DURATION_MS = 650;
@@ -40,8 +44,11 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
   onClose,
   config,
   computed,
+  onSavePhone,
 }) => {
   const { formatRetail } = useCurrency();
+  const [justSaved, setJustSaved] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const results = useMemo(
     () => findClosestRealPhones(config, computed, 4),
     [config, computed]
@@ -276,16 +283,58 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                   {featured.phone.summary}
                 </p>
-                <a
-                  href={getAmazonUkBuyUrl(featured.phone)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-2xs transition hover:bg-amber-300"
-                >
-                  <ShoppingBag className="h-3.5 w-3.5" />
-                  <span>Buy {featured.phone.name} on Amazon UK</span>
-                  <ExternalLink className="h-3 w-3 opacity-75" />
-                </a>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={getAmazonUkBuyUrl(featured.phone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-2xs transition hover:bg-amber-300"
+                  >
+                    <ShoppingBag className="h-3.5 w-3.5" />
+                    <span>Buy on Amazon UK</span>
+                    <ExternalLink className="h-3 w-3 opacity-75" />
+                  </a>
+
+                  {onSavePhone && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playSelect();
+                        onSavePhone();
+                        setJustSaved(true);
+                        window.setTimeout(() => setJustSaved(false), 2000);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                        justSaved
+                          ? 'border-emerald-500 bg-emerald-500 text-white'
+                          : 'border-slate-300 bg-white text-slate-800 hover:border-[#0f62fe] hover:text-[#0f62fe] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
+                      }`}
+                    >
+                      {justSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                      <span>{justSaved ? 'Saved!' : 'Save Phone'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await copyOrShareBuildLink(config);
+                      if (res.shared) {
+                        soundEngine.playSelect();
+                        setLinkCopied(true);
+                        window.setTimeout(() => setLinkCopied(false), 2000);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                      linkCopied
+                        ? 'border-emerald-500 bg-emerald-500 text-white'
+                        : 'border-[#0f62fe]/30 bg-[#0f62fe]/10 text-[#0f62fe] hover:bg-[#0f62fe]/15 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300'
+                    }`}
+                  >
+                    {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+                    <span>{linkCopied ? 'Link Copied!' : 'Share Link'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex shrink-0 flex-col items-end rounded-xl border border-[#0f62fe]/20 bg-white/80 px-3 py-2 dark:border-sky-400/20 dark:bg-slate-900/70">

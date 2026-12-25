@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BatteryCharging,
+  Bookmark,
   Camera,
   Check,
   Cpu,
@@ -11,6 +12,7 @@ import {
   Radar,
   RotateCcw,
   Scale,
+  Share2,
   ShoppingBag,
   SlidersHorizontal,
   Smartphone,
@@ -25,6 +27,7 @@ import {
 } from '../data/realPhones';
 import { ComputedPhone, PhoneConfig } from '../types';
 import { useCurrency } from '../utils/currency';
+import { copyOrShareBuildLink, generateDefaultPhoneName } from '../utils/savedPhones';
 import { soundEngine } from '../utils/soundEngine';
 import { RadarScoreChart } from './RadarScoreChart';
 
@@ -191,6 +194,9 @@ interface BuildRevealOverlayProps {
   computed: ComputedPhone;
   isSheetExpanded?: boolean;
   onToggleSheetExpanded?: (expanded: boolean) => void;
+  savedCount: number;
+  onSavePhone: (customName?: string) => void;
+  onOpenSavedPhones: () => void;
   onTweakInSandbox: () => void;
   onBuildAnother: () => void;
   onEditSteps: () => void;
@@ -202,6 +208,9 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   computed,
   isSheetExpanded = true,
   onToggleSheetExpanded,
+  savedCount,
+  onSavePhone,
+  onOpenSavedPhones,
   onTweakInSandbox,
   onBuildAnother,
   onEditSteps,
@@ -214,8 +223,12 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   const { formatRetail } = useCurrency();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [pngFeedback, setPngFeedback] = useState(false);
+  const [phoneName, setPhoneName] = useState('');
+  const [justSaved, setJustSaved] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const touchStartYRef = React.useRef<number | null>(null);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const defaultNamePlaceholder = useMemo(() => generateDefaultPhoneName(config), [config]);
 
   if (results.length === 0) return null;
 
@@ -231,6 +244,22 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
     onExportPng();
     setPngFeedback(true);
     window.setTimeout(() => setPngFeedback(false), 1800);
+  };
+
+  const handleSave = () => {
+    soundEngine.playSelect();
+    onSavePhone(phoneName.trim() || defaultNamePlaceholder);
+    setJustSaved(true);
+    window.setTimeout(() => setJustSaved(false), 2400);
+  };
+
+  const handleShareLink = async () => {
+    const res = await copyOrShareBuildLink(config, phoneName.trim() || defaultNamePlaceholder);
+    if (res.shared) {
+      soundEngine.playSelect();
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2200);
+    }
   };
 
   // Swipe-down to 45% / swipe-up to 84% handler on grab bar & top-of-scroll pull
@@ -419,6 +448,66 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                 )}
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Save & Share Your Custom Phone */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/85 p-3 dark:border-slate-800 dark:bg-[#131b26]">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Save &amp; Share Build
+            </span>
+            {savedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playDropdown(true);
+                  onOpenSavedPhones();
+                }}
+                className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-bold text-[#0f62fe] hover:underline dark:text-sky-400"
+              >
+                <Bookmark className="h-3 w-3" />
+                <span>Saved ({savedCount})</span>
+              </button>
+            )}
+          </div>
+
+          <input
+            type="text"
+            value={phoneName}
+            onChange={(e) => setPhoneName(e.target.value)}
+            maxLength={42}
+            placeholder={`Name your phone (e.g. ${defaultNamePlaceholder})`}
+            aria-label="Custom Phone Name"
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#0f62fe] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:focus:border-sky-400"
+          />
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleSave}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition active:scale-[0.99] ${
+                justSaved
+                  ? 'border-emerald-500 bg-emerald-500 text-white'
+                  : 'border-slate-300 bg-white text-slate-800 hover:border-[#0f62fe] hover:text-[#0f62fe] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400'
+              }`}
+            >
+              {justSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+              <span>{justSaved ? 'Phone Saved!' : 'Save Phone'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareLink}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition active:scale-[0.99] ${
+                linkCopied
+                  ? 'border-emerald-500 bg-emerald-500 text-white'
+                  : 'border-[#0f62fe]/30 bg-[#0f62fe]/10 text-[#0f62fe] hover:bg-[#0f62fe]/15 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300'
+              }`}
+            >
+              {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+              <span>{linkCopied ? 'Link Copied!' : 'Share Link'}</span>
+            </button>
           </div>
         </div>
 
