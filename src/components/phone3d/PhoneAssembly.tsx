@@ -1520,10 +1520,10 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   const baseFrontOpacity = Math.max(0.14, 1 - effectiveXray * 0.84);
   const isShellTransparent = effectiveXray > 0.05;
   // While Explode mode is active: black layer behind screen becomes 90% transparent (0.10 opacity)
-  // and back panel becomes 75% transparent (0.25 opacity) so internal layers gleam unobstructed!
+  // and back panel becomes 50% transparent (0.50 opacity) so internal layers gleam cleanly!
   const frontBackingOpacity = !isCad && isExploded ? Math.min(baseFrontOpacity, 0.1) : baseFrontOpacity;
   const isFrontBackingTransparent = isShellTransparent || (!isCad && isExploded);
-  const backOpacity = !isCad && isExploded ? Math.min(baseBackOpacity, 0.25) : baseBackOpacity;
+  const backOpacity = !isCad && isExploded ? Math.min(baseBackOpacity, 0.5) : baseBackOpacity;
   const isBackPanelTransparent = isShellTransparent || (!isCad && isExploded);
   const frontOpacity = baseFrontOpacity;
   // CAD mode automatically enables No Screen front cutaway when unexploded so internals are unobstructed!
@@ -3057,7 +3057,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               reflectivity={1}
               envMapIntensity={1.5}
               transparent
-              opacity={isBackPanelTransparent ? Math.min(0.25, backOpacity) : 0.36}
+              opacity={isBackPanelTransparent ? Math.min(0.36, backOpacity) : 0.36}
               depthWrite={false}
             />
           ) : (

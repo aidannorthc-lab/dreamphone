@@ -187,6 +187,8 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
 interface BuildRevealOverlayProps {
   config: PhoneConfig;
   computed: ComputedPhone;
+  isSheetExpanded?: boolean;
+  onToggleSheetExpanded?: (expanded: boolean) => void;
   onTweakInSandbox: () => void;
   onBuildAnother: () => void;
   onEditSteps: () => void;
@@ -196,6 +198,8 @@ interface BuildRevealOverlayProps {
 export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   config,
   computed,
+  isSheetExpanded = true,
+  onToggleSheetExpanded,
   onTweakInSandbox,
   onBuildAnother,
   onEditSteps,
@@ -207,6 +211,8 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   );
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [pngFeedback, setPngFeedback] = useState(false);
+  const touchStartYRef = React.useRef<number | null>(null);
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
 
   if (results.length === 0) return null;
 
@@ -224,22 +230,68 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
     window.setTimeout(() => setPngFeedback(false), 1800);
   };
 
+  // Swipe-down to 45% / swipe-up to 84% handler on grab bar & top-of-scroll pull
+  const handleSwipeStart = (clientY: number) => {
+    touchStartYRef.current = clientY;
+  };
+  const handleSwipeEnd = (clientY: number, fromHandle: boolean) => {
+    if (touchStartYRef.current === null || !onToggleSheetExpanded) return;
+    const dy = clientY - touchStartYRef.current;
+    touchStartYRef.current = null;
+    const atTop = (scrollContainerRef.current?.scrollTop ?? 0) <= 4;
+    if (dy > 44 && (fromHandle || (isSheetExpanded && atTop))) {
+      soundEngine.playDropdown(false);
+      onToggleSheetExpanded(false);
+    } else if (dy < -44 && (fromHandle || !isSheetExpanded)) {
+      soundEngine.playDropdown(true);
+      onToggleSheetExpanded(true);
+    }
+  };
+
   return (
-    <aside className="flex h-full w-full flex-col border-t border-white/60 bg-white/76 shadow-2xl backdrop-blur-xl md:border-t-0 md:border-l dark:border-slate-700/80 dark:bg-[#0e1522]/80">
-        {/* Unified Sandbox-Style Match Header */}
-        <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-3 sm:px-5 sm:py-3.5 dark:border-slate-800/80">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0f62fe]/12 text-[#0f62fe] sm:h-9 sm:w-9 dark:bg-sky-500/15 dark:text-sky-400">
-              <Sparkles className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+    <aside className="flex h-full w-full flex-col border-t border-slate-200 bg-white shadow-2xl md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]">
+      {/* Mobile Swipe Grab-Handle Bar (swipe down -> 45% view, swipe up / tap -> 84% view) */}
+      {onToggleSheetExpanded && (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={isSheetExpanded ? 'Swipe down or tap to shrink match sheet' : 'Swipe up or tap to expand match sheet'}
+          onClick={() => {
+            soundEngine.playDropdown(!isSheetExpanded);
+            onToggleSheetExpanded(!isSheetExpanded);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onToggleSheetExpanded(!isSheetExpanded);
+            }
+          }}
+          onPointerDown={(e) => handleSwipeStart(e.clientY)}
+          onPointerUp={(e) => handleSwipeEnd(e.clientY, true)}
+          onTouchStart={(e) => handleSwipeStart(e.touches[0].clientY)}
+          onTouchEnd={(e) => handleSwipeEnd(e.changedTouches[0].clientY, true)}
+          className="flex shrink-0 cursor-grab touch-none flex-col items-center justify-center py-2 active:cursor-grabbing md:hidden"
+        >
+          <span className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+        </div>
+      )}
+
+      {/* Scrollable Reveal Content — concise header scrolls cleanly with the rest of the UI! */}
+      <div
+        ref={scrollContainerRef}
+        onTouchStart={(e) => handleSwipeStart(e.touches[0].clientY)}
+        onTouchEnd={(e) => handleSwipeEnd(e.changedTouches[0].clientY, false)}
+        className="thin-scroll flex-1 space-y-3 overflow-y-auto px-4 pt-1 pb-4 sm:space-y-3.5 sm:p-5"
+      >
+        {/* Concise Inline Header (scrolls out of the way cleanly!) */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
+              <Sparkles className="h-4 w-4" />
             </div>
-            <div>
-              <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
-                Closest Real-World Smartphone Match
-              </h2>
-              <p className="font-mono-tech text-[10px] text-slate-500 dark:text-slate-400">
-                Benchmarked against real flagship hardware specs
-              </p>
-            </div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Closest Match
+            </h2>
           </div>
 
           <button
@@ -248,225 +300,223 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
               soundEngine.playDropdown(false);
               onEditSteps();
             }}
-            className="shrink-0 rounded-lg border border-slate-200/90 bg-white/75 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-white hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             ← Edit
           </button>
         </div>
 
-        {/* Scrollable Reveal Content (matches Sandbox Closest Match Card!) */}
-        <div className="thin-scroll flex-1 space-y-3.5 overflow-y-auto p-4 sm:space-y-4 sm:p-5">
-          {/* Featured Match Hero */}
-          <div className="rounded-xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.06] via-white/50 to-transparent p-3.5 backdrop-blur-md sm:p-4 dark:border-sky-400/35 dark:from-sky-500/12 dark:via-slate-900/30">
-            <div className="flex items-start justify-between gap-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-md bg-[#0f62fe] px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase text-white dark:bg-sky-400 dark:text-slate-950">
-                    {activeIndex === 0 ? '#1 Best Match' : `#${activeIndex + 1} Close Match`}
-                  </span>
-                  <span className="font-mono-tech text-[11px] text-slate-500 dark:text-slate-400">
-                    {featured.phone.brand} · {featured.phone.year} · MSRP ${featured.phone.priceUsd}
-                  </span>
-                </div>
-                <h3 className="mt-1.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-                  {featured.phone.name}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  {featured.phone.summary}
-                </p>
-              </div>
-
-              <div className="flex shrink-0 flex-col items-end rounded-xl border border-[#0f62fe]/25 bg-white/85 px-3 py-2 shadow-2xs dark:border-sky-400/25 dark:bg-slate-900/75">
-                <div className="font-mono-tech text-2xl font-bold leading-none text-[#0f62fe] sm:text-3xl dark:text-sky-400">
-                  {featured.matchPercent}%
-                </div>
-                <span className="mt-1 font-mono-tech text-[9px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Similarity
+        {/* Featured Match Hero */}
+        <div className="rounded-xl border border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.04] to-transparent p-3.5 sm:p-4 dark:border-sky-400/35 dark:from-sky-500/10">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-md bg-[#0f62fe] px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase text-white dark:bg-sky-400 dark:text-slate-950">
+                  {activeIndex === 0 ? '#1 Best Match' : `#${activeIndex + 1} Close Match`}
+                </span>
+                <span className="font-mono-tech text-[11px] text-slate-500 dark:text-slate-400">
+                  {featured.phone.brand} · {featured.phone.year} · ${featured.phone.priceUsd}
                 </span>
               </div>
+              <h3 className="mt-1.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+                {featured.phone.name}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {featured.phone.summary}
+              </p>
             </div>
 
-            {/* Overlaid 5-Axis Radar Polygon Comparison + Ultra-Compact Icon Comparison Strip */}
-            <div className="mt-3 rounded-xl border border-slate-200/85 bg-white/85 p-3 dark:border-slate-800 dark:bg-[#0c121a]/85">
-              <RadarScoreChart
-                scores={computed.radarScores}
-                primaryLabel="Your Design"
-                compareScores={realPhoneScores}
-                compareLabel={featured.phone.name}
-                thermalThrottlePenalty={computed.thermalThrottlePenalty}
-              />
+            <div className="flex shrink-0 flex-col items-end rounded-xl border border-[#0f62fe]/25 bg-white px-2.5 py-1.5 shadow-2xs dark:border-sky-400/25 dark:bg-slate-900/80">
+              <div className="font-mono-tech text-2xl font-bold leading-none text-[#0f62fe] sm:text-3xl dark:text-sky-400">
+                {featured.matchPercent}%
+              </div>
+              <span className="mt-0.5 font-mono-tech text-[8.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Match
+              </span>
+            </div>
+          </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
-                <CompactComparePill
-                  icon={<Smartphone className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />}
-                  title="Display"
-                  mine={`${displaySize.inches}"`}
-                  theirs={`${featured.phone.screenInches}"`}
-                />
-                <CompactComparePill
-                  icon={<Layers className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />}
-                  title="Thickness"
-                  mine={`${computed.bodyThicknessMm}`}
-                  theirs={`${featured.phone.thicknessMm}mm`}
-                />
-                <CompactComparePill
-                  icon={<Scale className="h-3 w-3 text-slate-500 dark:text-slate-400" />}
-                  title="Weight"
-                  mine={`${computed.totalWeightG}`}
-                  theirs={`${featured.phone.weightG}g`}
-                />
-                <CompactComparePill
-                  icon={<BatteryCharging className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />}
-                  title="Battery"
-                  mine={`${(config.targetBatteryMah / 1000).toFixed(1)}k`}
-                  theirs={`${(featured.phone.batteryMah / 1000).toFixed(1)}k`}
-                />
-                <CompactComparePill
-                  icon={<DollarSign className="h-3 w-3 text-amber-500 dark:text-amber-400" />}
-                  title="Price"
-                  mine={`$${computed.estimatedRetailUsd}`}
-                  theirs={`$${featured.phone.priceUsd}`}
-                />
+          {/* Overlaid 5-Axis Radar Polygon Comparison + Ultra-Compact Icon Comparison Strip */}
+          <div className="mt-3 rounded-xl border border-slate-200 bg-white p-2.5 sm:p-3 dark:border-slate-800 dark:bg-[#0c121a]">
+            <RadarScoreChart
+              scores={computed.radarScores}
+              primaryLabel="Your Design"
+              compareScores={realPhoneScores}
+              compareLabel={featured.phone.name}
+              thermalThrottlePenalty={computed.thermalThrottlePenalty}
+            />
+
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+              <CompactComparePill
+                icon={<Smartphone className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />}
+                title="Display"
+                mine={`${displaySize.inches}"`}
+                theirs={`${featured.phone.screenInches}"`}
+              />
+              <CompactComparePill
+                icon={<Layers className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />}
+                title="Thickness"
+                mine={`${computed.bodyThicknessMm}`}
+                theirs={`${featured.phone.thicknessMm}mm`}
+              />
+              <CompactComparePill
+                icon={<Scale className="h-3 w-3 text-slate-500 dark:text-slate-400" />}
+                title="Weight"
+                mine={`${computed.totalWeightG}`}
+                theirs={`${featured.phone.weightG}g`}
+              />
+              <CompactComparePill
+                icon={<BatteryCharging className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />}
+                title="Battery"
+                mine={`${(config.targetBatteryMah / 1000).toFixed(1)}k`}
+                theirs={`${(featured.phone.batteryMah / 1000).toFixed(1)}k`}
+              />
+              <CompactComparePill
+                icon={<DollarSign className="h-3 w-3 text-amber-500 dark:text-amber-400" />}
+                title="Price"
+                mine={`$${computed.estimatedRetailUsd}`}
+                theirs={`$${featured.phone.priceUsd}`}
+              />
+            </div>
+          </div>
+
+          {/* Aligns & Differences */}
+          <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 flex items-center gap-1 font-mono-tech text-[9.5px] font-semibold uppercase text-emerald-600 dark:text-emerald-400">
+                <Check className="h-3 w-3" /> Aligns
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {featured.matches.map((m, i) => (
+                  <span
+                    key={i}
+                    className="rounded-md bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300"
+                  >
+                    {m}
+                  </span>
+                ))}
               </div>
             </div>
-
-            {/* Aligns & Differences */}
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-              <div>
-                <div className="mb-1 flex items-center gap-1 font-mono-tech text-[9.5px] font-semibold uppercase text-emerald-600 dark:text-emerald-400">
-                  <Check className="h-3 w-3" /> What Aligns
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {featured.matches.map((m, i) => (
+            <div>
+              <div className="mb-1 flex items-center gap-1 font-mono-tech text-[9.5px] font-semibold uppercase text-amber-600 dark:text-amber-400">
+                <Diff className="h-3 w-3" /> Differences
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {featured.differences.length > 0 ? (
+                  featured.differences.map((d, i) => (
                     <span
                       key={i}
-                      className="rounded-md bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300"
+                      className="rounded-md bg-amber-500/12 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-300"
                     >
-                      {m}
+                      {d}
                     </span>
-                  ))}
-                </div>
+                  ))
+                ) : (
+                  <span className="text-[10.5px] text-slate-500">Almost an exact twin!</span>
+                )}
               </div>
-              <div>
-                <div className="mb-1 flex items-center gap-1 font-mono-tech text-[9.5px] font-semibold uppercase text-amber-600 dark:text-amber-400">
-                  <Diff className="h-3 w-3" /> Key Differences
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {featured.differences.length > 0 ? (
-                    featured.differences.map((d, i) => (
-                      <span
-                        key={i}
-                        className="rounded-md bg-amber-500/12 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-300"
-                      >
-                        {d}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-[10.5px] text-slate-500">Almost an exact twin!</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive Top 4 Runners-Up */}
-          <div>
-            <div className="mb-2 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Top 4 Matches — Tap to Compare
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {results.map((item, idx) => {
-                const isSelected = idx === activeIndex;
-                return (
-                  <button
-                    key={item.phone.id}
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playSelect();
-                      setSelectedIndex(idx);
-                    }}
-                    className={`rounded-xl border p-2.5 text-left transition ${
-                      isSelected
-                        ? 'border-[#0f62fe] bg-[#0f62fe]/[0.08] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
-                        : 'border-slate-200/85 bg-white/65 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="flex items-center gap-1 font-mono-tech text-[10px] text-slate-400">
-                        <Smartphone className="h-3 w-3" /> #{idx + 1}
-                      </span>
-                      <span
-                        className={`rounded px-1.5 py-0.2 font-mono-tech text-[10px] font-bold ${
-                          isSelected
-                            ? 'bg-[#0f62fe] text-white dark:bg-sky-400 dark:text-slate-950'
-                            : 'bg-slate-900 text-white dark:bg-sky-500/20 dark:text-sky-300'
-                        }`}
-                      >
-                        {item.matchPercent}%
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate text-xs font-bold text-slate-900 dark:text-white">
-                      {item.phone.name}
-                    </div>
-                    <div className="mt-0.5 font-mono-tech text-[10px] text-slate-500 dark:text-slate-400">
-                      {item.phone.screenInches}" · {item.phone.batteryMah}mAh · ${item.phone.priceUsd}
-                    </div>
-                  </button>
-                );
-              })}
             </div>
           </div>
         </div>
 
-        {/* Sticky Reveal Action Footer */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 bg-white/75 px-4 py-3 backdrop-blur-md sm:px-5 sm:py-3.5 dark:border-slate-800/80 dark:bg-[#0c121b]/80">
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playModeSwitch();
-              onTweakInSandbox();
-            }}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0f62fe] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Tweak in Sandbox</span>
-          </button>
-
-          <a
-            href={getAmazonUkBuyUrl(featured.phone)}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => soundEngine.playSelect()}
-            title={`Shop ${featured.phone.name} on Amazon UK`}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
-          >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            <span>Buy Phone</span>
-            <ExternalLink className="h-3 w-3 opacity-75" />
-          </a>
-
-          <button
-            type="button"
-            onClick={handleExport}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-2.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            {pngFeedback ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Camera className="h-3.5 w-3.5" />}
-            <span>{pngFeedback ? 'Saved' : 'PNG'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playUndo();
-              onBuildAnother();
-            }}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white/85 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Build Another</span>
-          </button>
+        {/* Interactive Top 4 Runners-Up */}
+        <div>
+          <div className="mb-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Top 4 Matches
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {results.map((item, idx) => {
+              const isSelected = idx === activeIndex;
+              return (
+                <button
+                  key={item.phone.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playSelect();
+                    setSelectedIndex(idx);
+                  }}
+                  className={`rounded-xl border p-2.5 text-left transition ${
+                    isSelected
+                      ? 'border-[#0f62fe] bg-[#0f62fe]/[0.07] ring-1 ring-[#0f62fe]/25 dark:border-sky-400 dark:bg-sky-500/15'
+                      : 'border-slate-200 bg-slate-50/75 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="flex items-center gap-1 font-mono-tech text-[10px] text-slate-400">
+                      <Smartphone className="h-3 w-3" /> #{idx + 1}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.2 font-mono-tech text-[10px] font-bold ${
+                        isSelected
+                          ? 'bg-[#0f62fe] text-white dark:bg-sky-400 dark:text-slate-950'
+                          : 'bg-slate-900 text-white dark:bg-sky-500/20 dark:text-sky-300'
+                      }`}
+                    >
+                      {item.matchPercent}%
+                    </span>
+                  </div>
+                  <div className="mt-1 truncate text-xs font-bold text-slate-900 dark:text-white">
+                    {item.phone.name}
+                  </div>
+                  <div className="mt-0.5 font-mono-tech text-[10px] text-slate-500 dark:text-slate-400">
+                    {item.phone.screenInches}" · {item.phone.batteryMah}mAh · ${item.phone.priceUsd}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </aside>
+      </div>
+
+      {/* Compact Sticky Action Footer */}
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200 bg-slate-50/90 px-3.5 py-2.5 sm:gap-2 sm:px-5 sm:py-3 dark:border-slate-800 dark:bg-[#0c121b]">
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playModeSwitch();
+            onTweakInSandbox();
+          }}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0f62fe] px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0b53dc] dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span>Sandbox</span>
+        </button>
+
+        <a
+          href={getAmazonUkBuyUrl(featured.phone)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => soundEngine.playSelect()}
+          title={`Shop ${featured.phone.name} on Amazon UK`}
+          className="flex items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
+        >
+          <ShoppingBag className="h-3.5 w-3.5" />
+          <span>Buy</span>
+          <ExternalLink className="h-3 w-3 opacity-75" />
+        </a>
+
+        <button
+          type="button"
+          onClick={handleExport}
+          className="flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+        >
+          {pngFeedback ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Camera className="h-3.5 w-3.5" />}
+          <span>{pngFeedback ? 'Saved' : 'PNG'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playUndo();
+            onBuildAnother();
+          }}
+          className="flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>New</span>
+        </button>
+      </div>
+    </aside>
   );
 };
 

@@ -113,6 +113,7 @@ export function App() {
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
   const [isMobile3DFullscreen, setIsMobile3DFullscreen] = useState<boolean>(false);
   const [isMobileSpecsOpen, setIsMobileSpecsOpen] = useState<boolean>(false);
+  const [isRevealSheetExpanded, setIsRevealSheetExpanded] = useState<boolean>(true);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
   const canBrowserFullscreen =
@@ -415,6 +416,7 @@ export function App() {
   }, []);
 
   const handleScanComplete = useCallback(() => {
+    setIsRevealSheetExpanded(true);
     setBuildPhase('reveal');
   }, []);
 
@@ -1697,12 +1699,18 @@ export function App() {
             </div>
           )}
 
-          {/* Frosted Floating Reveal Match Card (matches Sandbox style over live 3D studio stage!) */}
+          {/* Swipeable Match Reveal Sheet: fills most of mobile screen (86%), swipe down -> 45% view! */}
           {buildPhase === 'reveal' && (
-            <div className="safe-bottom pointer-events-auto absolute inset-x-0 bottom-0 z-20 h-[56%] overflow-hidden rounded-t-3xl md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl md:pb-0 lg:w-[510px] xl:w-[540px]">
+            <div
+              className={`safe-bottom pointer-events-auto absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-3xl shadow-2xl transition-[height] duration-300 ease-out md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl md:pb-0 lg:w-[510px] xl:w-[540px] ${
+                isRevealSheetExpanded ? 'h-[86%]' : 'h-[45%]'
+              }`}
+            >
               <BuildRevealOverlay
                 config={config}
                 computed={computed}
+                isSheetExpanded={isRevealSheetExpanded}
+                onToggleSheetExpanded={setIsRevealSheetExpanded}
                 onTweakInSandbox={handleTweakInSandbox}
                 onBuildAnother={handleStartFreshBuild}
                 onEditSteps={() => {

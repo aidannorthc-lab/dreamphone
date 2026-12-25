@@ -32,7 +32,7 @@ interface ClosestPhoneModalProps {
   computed: ComputedPhone;
 }
 
-const MODAL_SCAN_DURATION_MS = 1800;
+const MODAL_SCAN_DURATION_MS = 650;
 
 export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
   isOpen,
@@ -73,11 +73,11 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
       const pct = Math.min(1, elapsed / MODAL_SCAN_DURATION_MS);
       setScanProgress(pct);
 
-      const phoneStep = Math.max(0, Math.floor(elapsed / 70));
+      const phoneStep = Math.max(0, Math.floor(elapsed / 45));
       setScanIndex(phoneStep % Math.max(1, REAL_PHONES.length));
 
-      const audioStep = Math.floor(pct * 6);
-      if (audioStep > lastAudioStep && audioStep < 6) {
+      const audioStep = Math.floor(pct * 3);
+      if (audioStep > lastAudioStep && audioStep < 3) {
         lastAudioStep = audioStep;
         soundEngine.playScanTick(pct);
       }
@@ -226,43 +226,38 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Closest Real-World Smartphone Match"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      aria-label="Closest Match"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="safe-bottom relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-white/60 bg-white/78 shadow-2xl backdrop-blur-xl sm:max-h-[88vh] sm:rounded-2xl dark:border-slate-700/80 dark:bg-[#0e1522]/82"
+        className="safe-bottom relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[86vh] sm:rounded-2xl dark:border-slate-700 dark:bg-[#101720]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Closest Real-World Smartphone Match
+        {/* Scrollable Content (concise header scrolls cleanly with the rest of the UI!) */}
+        <div className="thin-scroll flex-1 space-y-3.5 overflow-y-auto p-4 sm:space-y-4 sm:p-5">
+          {/* Concise Inline Header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base dark:text-white">
+                Closest Match
               </h2>
-              <p className="font-mono-tech text-[11px] text-slate-500 dark:text-slate-400">
-                Benchmarked across real flagship &amp; enthusiast hardware specs
-              </p>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-4.5 w-4.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
 
-        {/* Content */}
-        <div className="thin-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-5">
           {/* Featured Match Hero Card */}
-          <div className="rounded-xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.05] to-transparent p-4 dark:border-sky-400/35 dark:from-sky-500/10">
+          <div className="rounded-xl border border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.04] to-transparent p-3.5 sm:p-4 dark:border-sky-400/35 dark:from-sky-500/10">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -302,7 +297,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
             </div>
 
             {/* Overlaid 5-Axis Radar Polygon Comparison + Ultra-Compact Icon Comparison Strip */}
-            <div className="mt-3.5 rounded-xl border border-slate-200/85 bg-white/85 p-3 dark:border-slate-800 dark:bg-[#0d131b]/85">
+            <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#0d131b]">
               <RadarScoreChart
                 scores={computed.radarScores}
                 primaryLabel="Your Design"
