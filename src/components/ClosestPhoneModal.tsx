@@ -228,15 +228,15 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Closest Real-World Smartphone Match"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="relative flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#101720]"
+        className="safe-bottom relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-2xl dark:border-slate-700 dark:bg-[#101720]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
               <Sparkles className="h-5 w-5" />
@@ -261,7 +261,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="thin-scroll flex-1 space-y-5 overflow-y-auto p-5">
+        <div className="thin-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-5">
           {/* Featured Match Hero Card */}
           <div className="rounded-xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.05] to-transparent p-4 dark:border-sky-400/35 dark:from-sky-500/10">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -387,7 +387,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
                 Top 4 Matches — Click Any Device to Compare
               </h4>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
               {results.map((item, idx) => {
                 const isSelected = idx === activeIndex;
                 return (

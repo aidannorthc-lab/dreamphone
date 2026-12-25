@@ -54,24 +54,24 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
       role="dialog"
       aria-modal="true"
       aria-label="PhoneCAD Quick Guide & Tutorial"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#101720]"
+        className="safe-bottom relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-2xl dark:border-slate-700 dark:bg-[#101720]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
               <BookOpen className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base dark:text-white">
                 PhoneCAD Engineering Guide
               </h2>
-              <p className="font-mono-tech text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="truncate font-mono-tech text-[10.5px] text-slate-500 sm:text-[11px] dark:text-slate-400">
                 Parametric smartphone CAD, live physics tradeoffs &amp; Studio controls
               </p>
             </div>
@@ -87,7 +87,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
         </div>
 
         {/* Section Tabs */}
-        <div className="grid grid-cols-4 gap-1 border-b border-slate-200 bg-slate-50/90 px-4 py-2 dark:border-slate-800 dark:bg-[#0c1117]">
+        <div className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50/90 px-3 py-2 sm:grid-cols-4 sm:px-4 dark:border-slate-800 dark:bg-[#0c1117]">
           {GUIDE_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (

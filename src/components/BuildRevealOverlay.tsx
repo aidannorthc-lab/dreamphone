@@ -202,13 +202,13 @@ export const BuildRevealStageHud: React.FC<{
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-5">
-      <div className="pointer-events-auto inline-flex w-fit items-center gap-2 rounded-full border border-white/60 bg-white/82 px-3.5 py-1.5 font-mono-tech text-[10.5px] font-semibold text-slate-700 shadow-sm backdrop-blur-md dark:border-slate-700/80 dark:bg-[#101723]/84 dark:text-slate-200">
-        <Sparkles className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-5">
+      <div className="pointer-events-auto inline-flex w-fit items-center gap-1.5 rounded-full border border-white/60 bg-white/82 px-3 py-1 font-mono-tech text-[10px] font-semibold text-slate-700 shadow-sm backdrop-blur-md sm:px-3.5 sm:py-1.5 sm:text-[10.5px] dark:border-slate-700/80 dark:bg-[#101723]/84 dark:text-slate-200">
+        <Sparkles className="h-3 w-3 text-[#0f62fe] sm:h-3.5 sm:w-3.5 dark:text-sky-400" />
         <span>YOUR CUSTOM DESIGN · DRAG TO ORBIT</span>
       </div>
 
-      <div className="pointer-events-auto flex w-fit flex-wrap items-center gap-3 rounded-2xl border border-white/65 bg-white/86 px-4 py-2.5 shadow-lg backdrop-blur-md dark:border-slate-700/85 dark:bg-[#101723]/88">
+      <div className="pointer-events-auto hidden w-fit flex-wrap items-center gap-3 rounded-2xl border border-white/65 bg-white/86 px-4 py-2.5 shadow-lg backdrop-blur-md md:flex dark:border-slate-700/85 dark:bg-[#101723]/88">
         <div>
           <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
             Dimensions
@@ -281,18 +281,18 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   };
 
   return (
-    <aside className="flex h-full w-full flex-col border-t border-slate-200/90 bg-white/96 shadow-xl lg:border-t-0 lg:border-l dark:border-slate-800 dark:bg-[#0f1621]">
+    <aside className="flex h-full w-full flex-col border-t border-slate-200/90 bg-white/96 shadow-xl md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]">
         {/* Top Reveal Header */}
-        <div className="flex items-center justify-between border-b border-slate-200/90 px-5 py-3.5 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b border-slate-200/90 px-4 py-3 sm:px-5 sm:py-3.5 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0f62fe] text-white shadow-sm dark:bg-sky-500 dark:text-slate-950">
-              <Sparkles className="h-4.5 w-4.5" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0f62fe] text-white shadow-sm sm:h-9 sm:w-9 dark:bg-sky-500 dark:text-slate-950">
+              <Sparkles className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             </div>
             <div>
-              <div className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#0f62fe] dark:text-sky-400">
+              <div className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#0f62fe] sm:text-[10px] dark:text-sky-400">
                 Build Complete · Match Found
               </div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h2 className="text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
                 Closest Real-World Smartphone
               </h2>
             </div>
@@ -304,19 +304,19 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
               soundEngine.playDropdown(false);
               onEditSteps();
             }}
-            className="rounded-lg border border-slate-200 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            ← Edit Steps
+            ← Edit
           </button>
         </div>
 
         {/* Scrollable Reveal Content */}
-        <div className="thin-scroll flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="thin-scroll flex-1 space-y-3.5 overflow-y-auto p-4 sm:space-y-4 sm:p-5">
           {/* Featured Match Hero */}
-          <div className="rounded-2xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.06] via-transparent to-transparent p-4 dark:border-sky-400/35 dark:from-sky-500/12">
-            <div className="flex items-start justify-between gap-3">
+          <div className="rounded-2xl border-2 border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.06] via-transparent to-transparent p-3.5 sm:p-4 dark:border-sky-400/35 dark:from-sky-500/12">
+            <div className="flex items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded-md bg-[#0f62fe] px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase text-white dark:bg-sky-400 dark:text-slate-950">
                     {activeIndex === 0 ? '#1 Closest Match' : `#${activeIndex + 1} Close Match`}
                   </span>
@@ -324,7 +324,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                     {featured.phone.brand} · {featured.phone.year} · ${featured.phone.priceUsd}
                   </span>
                 </div>
-                <h3 className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <h3 className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
                   {featured.phone.name}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">

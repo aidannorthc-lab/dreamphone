@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Box,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Copy,
   DraftingCompass,
   HelpCircle,
   Layers,
+  Maximize2,
+  Minimize2,
   Moon,
+  MoreHorizontal,
   RotateCcw,
   RotateCw,
   Ruler,
@@ -21,6 +27,7 @@ import {
   Volume2,
   VolumeX,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   BuildRevealOverlay,
@@ -101,20 +108,54 @@ export function App() {
   const viewportExportRef = useRef<(() => void) | null>(null);
   const viewMenuDesktopRef = useRef<HTMLDivElement | null>(null);
   const viewMenuMobileRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Modals & UI feedback
+  // Modals, Mobile Split-Screen & UI feedback
   const [isMatcherOpen, setIsMatcherOpen] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
-  const [mobilePane, setMobilePane] = useState<'viewport' | 'config' | 'specs'>('viewport');
+  const [isMobile3DFullscreen, setIsMobile3DFullscreen] = useState<boolean>(false);
+  const [isMobileSpecsOpen, setIsMobileSpecsOpen] = useState<boolean>(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
 
-  // Sync Tailwind dark class on <html>
+  // Reactive viewport breakpoints for mobile portrait split-screen & adaptive mobile WebGL tier
+  const [isPhonePortrait, setIsPhonePortrait] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
+  const [isMobileGpu, setIsMobileGpu] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mqPhone = window.matchMedia('(max-width: 767px)');
+    const mqGpu = window.matchMedia('(max-width: 1023px), (pointer: coarse)');
+    const update = () => {
+      setIsPhonePortrait(mqPhone.matches);
+      setIsMobileGpu(mqGpu.matches);
+      if (!mqPhone.matches) setIsMobile3DFullscreen(false);
+    };
+    update();
+    mqPhone.addEventListener('change', update);
+    mqGpu.addEventListener('change', update);
+    return () => {
+      mqPhone.removeEventListener('change', update);
+      mqGpu.removeEventListener('change', update);
+    };
+  }, []);
+
+  // Sync Tailwind dark class & mobile browser status-bar theme-color on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#10161e' : '#f6f5f0');
     }
   }, [isDark]);
 
@@ -142,6 +183,35 @@ export function App() {
       document.removeEventListener('keydown', handleEsc);
     };
   }, [isViewMenuOpen]);
+
+  // Close mobile overflow menu on outside click / Escape
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMoreMenuOpen]);
+
+  // Close mobile specs drawer on Escape
+  useEffect(() => {
+    if (!isMobileSpecsOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileSpecsOpen(false);
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [isMobileSpecsOpen]);
 
   const handleSnapshotSaved = useCallback(() => {
     setSnapshotSaved(true);
@@ -294,14 +364,16 @@ export function App() {
     setHasStartedBuild(true);
     setBuildStep(0);
     setBuildPhase('steps');
-    setMobilePane('config');
+    setIsMobile3DFullscreen(false);
+    setIsMobileSpecsOpen(false);
     applyBuildStepFraming(0);
   }, [applyBuildStepFraming]);
 
   const handleResumeBuild = useCallback(() => {
     setMode('build');
     setBuildPhase('steps');
-    setMobilePane('config');
+    setIsMobile3DFullscreen(false);
+    setIsMobileSpecsOpen(false);
     applyBuildStepFraming(buildStep);
   }, [applyBuildStepFraming, buildStep]);
 
@@ -316,6 +388,9 @@ export function App() {
 
   const handleFinishBuild = useCallback(() => {
     setExplode(0);
+    setIsExplodeOpen(false);
+    setIsMobile3DFullscreen(false);
+    setIsMobileSpecsOpen(false);
     setRenderMode('realistic');
     setXray(0);
     setShowDimensions(false);
@@ -690,12 +765,299 @@ export function App() {
     </div>
   );
 
+  const challengePassedCount = useMemo(
+    () => activeChallenge.rules.filter((r) => r.check(config, computed)).length,
+    [activeChallenge, config, computed]
+  );
+  const errorWarningCount = useMemo(
+    () => computed.warnings.filter((w) => w.severity === 'error').length,
+    [computed.warnings]
+  );
+  const isCompactSplitViewport =
+    isPhonePortrait && showViewportToolbar && !isMobile3DFullscreen;
+
+  // Translucent 3D stage corner controls for phones & tablets (< lg) — zero extra header row!
+  const renderMobileViewportCornerControls = () => {
+    if (!showViewportToolbar) return null;
+    const isDarkStage = isDark && renderMode === 'realistic';
+    const pillSurface = isDarkStage
+      ? 'border-slate-700/80 bg-[#101723]/82 text-slate-100'
+      : 'border-slate-300/80 bg-white/84 text-slate-800 dark:border-slate-700/80 dark:bg-[#101723]/84 dark:text-slate-100';
+
+    return (
+      <div className="pointer-events-none absolute inset-x-2 top-2 z-30 flex items-start justify-between gap-1.5 lg:hidden">
+        {/* Top-Left: Compact CAD/Studio + View Position Dropdown */}
+        <div className="pointer-events-auto flex items-center gap-1">
+          <div className={`flex items-center rounded-lg border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+            <button
+              type="button"
+              onClick={() => handleRenderModeChange('cad')}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                renderMode === 'cad'
+                  ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                  : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              <Box className="h-3 w-3" />
+              <span>CAD</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRenderModeChange('realistic')}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                renderMode === 'realistic'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                  : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>Studio</span>
+            </button>
+          </div>
+
+          <div ref={viewMenuMobileRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playDropdown(!isViewMenuOpen);
+                setIsViewMenuOpen((o) => !o);
+              }}
+              aria-expanded={isViewMenuOpen}
+              aria-haspopup="listbox"
+              title="Camera View Position"
+              className="flex items-center gap-1 rounded-lg bg-[#0f62fe]/95 px-2 py-1.5 font-mono-tech text-[10.5px] font-semibold text-white shadow-sm backdrop-blur-md transition active:scale-95 dark:bg-sky-500/95 dark:text-slate-950"
+            >
+              <Video className="h-3 w-3" />
+              <span className="max-w-[74px] truncate">{currentViewOption.label}</span>
+              <ChevronDown
+                className={`h-3 w-3 transition-transform duration-150 ${isViewMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {isViewMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Camera View Position"
+                className="absolute top-full left-0 z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white/98 p-1.5 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/98 dark:text-slate-100"
+              >
+                <div className="px-2 py-1 font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                  Camera View Position
+                </div>
+                {VIEW_PRESET_OPTIONS.map((opt) => {
+                  const active = cameraPreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        soundEngine.playModeSwitch();
+                        handleCameraPreset(opt.id);
+                        setIsViewMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
+                        active
+                          ? 'bg-[#0f62fe]/10 text-[#0f62fe] dark:bg-sky-500/20 dark:text-sky-300'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold leading-tight">{opt.label}</div>
+                        <div className="font-mono-tech text-[10px] text-slate-400">{opt.sub}</div>
+                      </div>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Top-Right: Compact Explode Slider + Theme + Full-Screen 3D Toggle */}
+        <div className="pointer-events-auto flex items-center gap-1">
+          <div className={`flex items-center gap-0.5 rounded-lg border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+            {/* Explode Toggle + Minimal Slide Bar */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playToggle(!isExplodeOpen && explode < 0.05);
+                  handleToggleExplode();
+                }}
+                aria-label="Explode Hardware Layers"
+                aria-pressed={isExplodeOpen || explode > 0.02}
+                className={`flex items-center gap-1 rounded-md px-1.5 py-1 font-mono-tech text-[10.5px] font-semibold transition ${
+                  isExplodeOpen || explode > 0.02
+                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                    : 'opacity-80 hover:opacity-100'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                {(isExplodeOpen || explode > 0.02) && (
+                  <span>{Math.round(explode * 100)}%</span>
+                )}
+              </button>
+
+              {isExplodeOpen && (
+                <div className="absolute top-full right-0 z-50 mt-2 w-44 rounded-xl border border-slate-200 bg-white/96 px-3 py-2 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/96 dark:text-slate-100">
+                  <input
+                    type="range"
+                    aria-label="Explode Distance"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={explode}
+                    onChange={(e) => {
+                      soundEngine.playSliderTick();
+                      setExplode(parseFloat(e.target.value));
+                    }}
+                    onPointerUp={handleExplodeSliderRelease}
+                    onMouseUp={handleExplodeSliderRelease}
+                    onTouchEnd={handleExplodeSliderRelease}
+                    onKeyUp={handleExplodeSliderRelease}
+                    className="tech-slider w-full"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Light / Dark Theme Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playToggle(!isDark);
+                setIsDark((d) => !d);
+              }}
+              aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
+              aria-pressed={isDark}
+              className={`rounded-md p-1 transition ${
+                isDark ? 'bg-amber-400/20 text-amber-300' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+
+            {/* Full-Screen 3D Toggle (Phone Portrait < md) */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                soundEngine.playModeSwitch();
+                setIsMobile3DFullscreen((f) => !f);
+              }}
+              aria-label={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Expand Full-Screen 3D'}
+              title={isMobile3DFullscreen ? 'Return to Split View' : 'Full-Screen 3D View'}
+              className={`flex items-center gap-1 rounded-md px-1.5 py-1 font-mono-tech text-[10.5px] font-semibold transition md:hidden ${
+                isMobile3DFullscreen
+                  ? 'bg-[#0f62fe] px-2 text-white dark:bg-sky-500 dark:text-slate-950'
+                  : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {isMobile3DFullscreen ? (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  <span>Done</span>
+                </>
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Slim Live Telemetry Split Divider Bar (Phone Portrait < md) — taps open full Specs, Radar & Challenges Drawer!
+  const renderMobileTelemetrySplitBar = () => (
+    <button
+      type="button"
+      onClick={() => {
+        soundEngine.playDropdown(true);
+        setIsMobileSpecsOpen(true);
+      }}
+      aria-label="Open Full Engineering Readout and 5-Axis Radar Chart"
+      className="z-20 flex h-10 w-full shrink-0 items-center justify-between gap-2 border-y border-slate-200/95 bg-white/98 px-3 text-left shadow-2xs transition active:bg-slate-50 md:hidden dark:border-slate-800 dark:bg-[#111822]/98 dark:active:bg-slate-800/80"
+    >
+      <div className="flex min-w-0 items-center gap-2 font-mono-tech text-[11px]">
+        <span className="font-bold text-slate-900 dark:text-white">
+          ${computed.estimatedRetailUsd}
+        </span>
+        <span className="text-slate-300 dark:text-slate-700">·</span>
+        <span className="font-semibold text-slate-600 dark:text-slate-300">
+          {computed.totalWeightG}g
+        </span>
+        <span className="text-slate-300 dark:text-slate-700">·</span>
+        <span className="font-semibold text-slate-600 dark:text-slate-300">
+          {computed.bodyThicknessMm}mm
+        </span>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        {mode === 'challenges' ? (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
+              challengePassedCount === activeChallenge.rules.length
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/20 dark:text-sky-300'
+            }`}
+          >
+            <Trophy className="h-3 w-3" />
+            <span>
+              {challengePassedCount}/{activeChallenge.rules.length}
+            </span>
+          </span>
+        ) : computed.isFeasible ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+            <CheckCircle2 className="h-3 w-3" />
+            <span>OK</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-rose-700 dark:text-rose-400">
+            <AlertTriangle className="h-3 w-3" />
+            <span>{errorWarningCount}</span>
+          </span>
+        )}
+        <span className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <span>Specs</span>
+          <ChevronUp className="h-3 w-3" />
+        </span>
+      </div>
+    </button>
+  );
+
+  // Tablet / Landscape floating Specs pill (md..lg where 3rd desktop column is hidden — seated top-right below controls so zero bottom dock overlap!)
+  const renderTabletSpecsButton = () => (
+    <button
+      type="button"
+      onClick={() => {
+        soundEngine.playDropdown(true);
+        setIsMobileSpecsOpen(true);
+      }}
+      className="absolute top-13 right-2.5 z-20 hidden items-center gap-2 rounded-full border border-slate-300/90 bg-white/92 px-3 py-1.5 font-mono-tech text-[11px] font-semibold text-slate-800 shadow-md backdrop-blur-md transition hover:border-[#0f62fe] md:flex lg:hidden dark:border-slate-700 dark:bg-[#111822]/92 dark:text-slate-100"
+    >
+      <span className="font-bold">${computed.estimatedRetailUsd}</span>
+      <span className="text-slate-300 dark:text-slate-600">·</span>
+      <span>{computed.totalWeightG}g</span>
+      <span className="text-slate-300 dark:text-slate-600">·</span>
+      {computed.isFeasible ? (
+        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+      ) : (
+        <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
+      )}
+      <span className="text-[#0f62fe] dark:text-sky-400">Specs</span>
+      <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+    </button>
+  );
+
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#f6f5f0] text-[#14171a] dark:bg-[#0e1318] dark:text-slate-100">
-      {/* === UNIFIED TOP ENGINEERING TOOLBAR (MERGED WITH VIEWPORT CONTROLS!) === */}
-      <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 backdrop-blur-md dark:border-slate-800 dark:bg-[#10161e]/95">
+    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#f6f5f0] text-[#14171a] dark:bg-[#0e1318] dark:text-slate-100">
+      {/* === UNIFIED SINGLE-ROW TOP HEADER (DESKTOP + ULTRA-CLEAN MOBILE) === */}
+      <header className="safe-top z-30 flex min-h-12 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/90 bg-white/95 px-2.5 backdrop-blur-md sm:gap-2 sm:px-3 dark:border-slate-800 dark:bg-[#10161e]/95">
         {/* Left: Compact Brand + Mode Switcher */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
           <div className="flex items-center gap-2">
             <div className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-lg bg-[#0f62fe] text-white shadow-xs dark:bg-sky-500 dark:text-slate-950">
               <DraftingCompass className="h-4 w-4" />
@@ -736,6 +1098,7 @@ export function App() {
             </button>
             <button
               onClick={() => handleHeaderModeSwitch('challenges')}
+              title="Engineering Challenges"
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition ${
                 mode === 'challenges'
                   ? 'bg-white text-[#0f62fe] shadow-xs dark:bg-slate-800 dark:text-sky-400'
@@ -816,13 +1179,14 @@ export function App() {
             </span>
           </button>
 
+          {/* Desktop Utility Buttons (lg+) */}
           <button
             onClick={() => {
               soundEngine.playDropdown(true);
               setIsGuideOpen(true);
             }}
             title="Open PhoneCAD Interactive Guide & Shortcuts"
-            className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-[#0f62fe] hover:text-[#0f62fe] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-sky-300"
+            className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-[#0f62fe] hover:text-[#0f62fe] lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-sky-300"
           >
             <HelpCircle className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
             <span className="hidden 2xl:inline">Guide</span>
@@ -832,7 +1196,7 @@ export function App() {
             onClick={handleUndo}
             disabled={history.length === 0}
             title="Undo Last Component Change (Ctrl+Z)"
-            className={`rounded-lg border border-slate-200 bg-white p-1.5 transition dark:border-slate-700 dark:bg-slate-800/80 ${
+            className={`hidden rounded-lg border border-slate-200 bg-white p-1.5 transition lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 ${
               history.length === 0
                 ? 'cursor-not-allowed text-slate-300 dark:text-slate-600'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -852,7 +1216,7 @@ export function App() {
             }}
             title={soundEnabled ? 'Mute Tactile Sound Effects (M)' : 'Enable Tactile Sound Effects (M)'}
             aria-pressed={soundEnabled}
-            className="hidden rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 sm:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="hidden rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             {soundEnabled ? (
               <Volume2 className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
@@ -864,7 +1228,7 @@ export function App() {
           <button
             onClick={handleCopySpec}
             title="Copy Spec Sheet to Clipboard"
-            className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 sm:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             {copiedSpec ? (
               <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -881,282 +1245,449 @@ export function App() {
               soundEngine.playUndo();
             }}
             title="Reset to Default Build"
-            className="hidden rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 sm:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="hidden rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
+
+          {/* Mobile / Tablet (< lg) Overflow ⋯ Menu (Undo, Dims, Spin, PNG, Sound, Guide, Copy, Reset) */}
+          <div ref={moreMenuRef} className="relative lg:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playDropdown(!isMoreMenuOpen);
+                setIsMoreMenuOpen((o) => !o);
+              }}
+              aria-label="More Tools & Actions"
+              aria-expanded={isMoreMenuOpen}
+              className="flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 shadow-2xs transition hover:border-[#0f62fe] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {isMoreMenuOpen && (
+              <div className="absolute top-full right-0 z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white/98 p-1.5 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/98 dark:text-slate-100">
+                <button
+                  type="button"
+                  disabled={history.length === 0}
+                  onClick={() => {
+                    handleUndo();
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                    history.length === 0
+                      ? 'cursor-not-allowed opacity-40'
+                      : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Undo2 className="h-3.5 w-3.5" />
+                    <span>Undo Last Change</span>
+                  </span>
+                </button>
+
+                {showViewportToolbar && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playToggle(!showDimensions);
+                        setShowDimensions((s) => !s);
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Ruler className="h-3.5 w-3.5" />
+                        <span>3D Millimeter Dims</span>
+                      </span>
+                      {showDimensions && <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playToggle(!autoRotate);
+                        setAutoRotate((v) => !v);
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2">
+                        <RotateCw className="h-3.5 w-3.5" />
+                        <span>Turntable Spin</span>
+                      </span>
+                      {autoRotate && <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        viewportExportRef.current?.();
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>{snapshotSaved ? 'Saved PNG!' : 'Export PNG Snapshot'}</span>
+                      </span>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-200/80 dark:border-slate-800" />
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setSoundEnabled(next);
+                    if (next) {
+                      soundEngine.setEnabled(true);
+                      soundEngine.playToggle(true);
+                    }
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <span className="flex items-center gap-2">
+                    {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                    <span>Sound Effects</span>
+                  </span>
+                  <span className="font-mono-tech text-[10px] text-slate-400">
+                    {soundEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopySpec();
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <span className="flex items-center gap-2">
+                    {copiedSpec ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{copiedSpec ? 'Spec Copied!' : 'Copy Spec Sheet'}</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playDropdown(true);
+                    setIsGuideOpen(true);
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <span className="flex items-center gap-2">
+                    <HelpCircle className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+                    <span>Guide &amp; Shortcuts</span>
+                  </span>
+                </button>
+
+                <div className="my-1 border-t border-slate-200/80 dark:border-slate-800" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistory((h) => [...h.slice(-29), config]);
+                    setConfig(DEFAULT_CONFIG);
+                    setSelectedPartId(null);
+                    soundEngine.playUndo();
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset to Default</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Mobile / Narrow Tablet (< lg) Attached Viewport Strip — Zero Floating Overlap */}
-      {showViewportToolbar && (
-        <div className="z-20 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-slate-200/85 bg-slate-50/95 px-2.5 lg:hidden dark:border-slate-800 dark:bg-[#0e141c]/95">
-          <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
-            <button
-              onClick={() => handleRenderModeChange('cad')}
-              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
-                renderMode === 'cad'
-                  ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              <Box className="h-3 w-3" />
-              <span>CAD</span>
-            </button>
-            <button
-              onClick={() => handleRenderModeChange('realistic')}
-              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
-                renderMode === 'realistic'
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>Studio</span>
-            </button>
-          </div>
-
-          {renderViewportControls(viewMenuMobileRef, true)}
-        </div>
-      )}
-
-      {/* === MAIN WORKSPACE: ADAPTIVE BY MODE (GUIDED BUILD vs SANDBOX / CHALLENGES) === */}
+      {/* === MAIN WORKSPACE: ADAPTIVE BY MODE & DEVICE (MOBILE SPLIT / TABLET 2-COL / DESKTOP) === */}
       {mode === 'build' ? (
-        <>
-          <main
-            className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 overflow-hidden ${
+        <main
+          className={`min-h-0 min-w-0 flex-1 overflow-hidden ${
+            buildPhase === 'steps'
+              ? 'flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[365px_minmax(0,1fr)] xl:grid-cols-[395px_minmax(0,1fr)]'
+              : buildPhase === 'reveal'
+                ? 'flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_410px] lg:grid-cols-[minmax(0,1fr)_520px] xl:grid-cols-[minmax(0,1fr)_560px]'
+                : 'grid grid-cols-1'
+          }`}
+        >
+          {/* Interactive 3D Stage (Top on Mobile Split & Reveal, Right on Tablet/Desktop Steps, Left on Tablet/Desktop Reveal) */}
+          <section
+            className={`relative min-h-0 min-w-0 overflow-hidden ${
               buildPhase === 'steps'
-                ? 'lg:grid-cols-[365px_minmax(0,1fr)] xl:grid-cols-[395px_minmax(0,1fr)]'
+                ? isMobile3DFullscreen
+                  ? 'order-1 flex-1 md:order-2'
+                  : 'order-1 h-[42%] shrink-0 md:order-2 md:h-auto'
                 : buildPhase === 'reveal'
-                  ? 'grid-rows-[minmax(240px,1fr)_minmax(0,1.15fr)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_520px] xl:grid-cols-[minmax(0,1fr)_560px]'
-                  : ''
+                  ? 'order-1 h-[36%] shrink-0 md:h-auto'
+                  : 'flex-1'
             }`}
           >
-            {/* Guided Step Wizard (Left Pane during Steps) */}
-            {buildPhase === 'steps' && (
-              <div
-                className={`${mobilePane === 'config' ? 'block' : 'hidden'} min-h-0 min-w-0 overflow-hidden lg:block`}
-              >
-                <GuidedBuilderPanel
-                  stepIndex={buildStep}
-                  config={config}
-                  computed={computed}
-                  onSelectStep={handleSelectBuildStep}
-                  onUpdateConfig={handleUpdateConfig}
-                  onFinishBuild={handleFinishBuild}
-                  onBackToStart={() => {
-                    setBuildPhase('start');
-                    setRenderMode('realistic');
-                    setXray(0);
-                    setExplode(0);
-                    setShowDimensions(false);
-                    setCameraPreset('iso-rear');
-                    setPresetTick((t) => t + 1);
-                  }}
-                />
-              </div>
-            )}
+            {buildPhase === 'steps' && renderMobileViewportCornerControls()}
 
-            {/* Interactive 3D Stage (Full-bleed for Start/Scanner, Right for Steps, Left Showcase for Reveal) */}
-            <section
-              className={`${
-                buildPhase === 'steps' && mobilePane !== 'viewport' ? 'hidden lg:block' : 'block'
-              } relative min-h-0 min-w-0 flex-1 overflow-hidden`}
-            >
-              <PhoneViewport3D
-                config={config}
-                computed={computed}
-                renderMode={renderMode}
-                isDark={isDark}
-                explode={explode}
-                xray={xray}
-                showDimensions={showDimensions}
-                autoRotate={autoRotate}
-                cameraPreset={cameraPreset}
-                presetTick={presetTick}
-                selectedPartId={selectedPartId}
-                hoveredPartId={hoveredPartId}
-                assemblyStage={buildPhase === 'steps' ? buildStep : null}
-                forceAutoRotate={
-                  buildPhase === 'start' || buildPhase === 'scanning' || buildPhase === 'reveal'
-                }
-                hideHud={
-                  buildPhase === 'start' || buildPhase === 'scanning' || buildPhase === 'reveal'
-                }
-                showGuidedTelemetry={buildPhase === 'steps'}
-                exportTriggerRef={viewportExportRef}
-                onSnapshotSaved={handleSnapshotSaved}
-                onExplodeChange={setExplode}
-                onXrayChange={setXray}
-                onSelectPart={(id) => {
-                  if (id) soundEngine.playSelect();
-                  setSelectedPartId(id);
-                }}
-                onHoverPart={setHoveredPartId}
-                onColorwayChange={(id) =>
-                  handleUpdateConfig({ colorwayId: id, customBackHex: null, customFrameHex: null })
-                }
-                onJumpToTab={setActiveTab}
+            <PhoneViewport3D
+              config={config}
+              computed={computed}
+              renderMode={renderMode}
+              isDark={isDark}
+              explode={explode}
+              xray={xray}
+              showDimensions={showDimensions}
+              autoRotate={autoRotate}
+              cameraPreset={cameraPreset}
+              presetTick={presetTick}
+              selectedPartId={selectedPartId}
+              hoveredPartId={hoveredPartId}
+              assemblyStage={buildPhase === 'steps' ? buildStep : null}
+              forceAutoRotate={
+                buildPhase === 'start' || buildPhase === 'scanning' || buildPhase === 'reveal'
+              }
+              hideHud={
+                buildPhase === 'start' || buildPhase === 'scanning' || buildPhase === 'reveal'
+              }
+              showGuidedTelemetry={buildPhase === 'steps'}
+              isCompactViewport={isCompactSplitViewport}
+              isMobileGpu={isMobileGpu}
+              exportTriggerRef={viewportExportRef}
+              onSnapshotSaved={handleSnapshotSaved}
+              onExplodeChange={setExplode}
+              onXrayChange={setXray}
+              onSelectPart={(id) => {
+                if (id) soundEngine.playSelect();
+                setSelectedPartId(id);
+              }}
+              onHoverPart={setHoveredPartId}
+              onColorwayChange={(id) =>
+                handleUpdateConfig({ colorwayId: id, customBackHex: null, customFrameHex: null })
+              }
+              onJumpToTab={setActiveTab}
+            />
+
+            {buildPhase === 'steps' && renderTabletSpecsButton()}
+
+            {buildPhase === 'start' && (
+              <BuildStartOverlay
+                hasStartedBefore={hasStartedBuild}
+                onStartFresh={handleStartFreshBuild}
+                onResumeBuild={handleResumeBuild}
+                onOpenSandbox={handleOpenSandboxFromStart}
+                onOpenChallenges={handleOpenChallengesMode}
               />
-
-              {buildPhase === 'start' && (
-                <BuildStartOverlay
-                  hasStartedBefore={hasStartedBuild}
-                  onStartFresh={handleStartFreshBuild}
-                  onResumeBuild={handleResumeBuild}
-                  onOpenSandbox={handleOpenSandboxFromStart}
-                  onOpenChallenges={handleOpenChallengesMode}
-                />
-              )}
-
-              {buildPhase === 'scanning' && (
-                <BuildScannerOverlay
-                  config={config}
-                  computed={computed}
-                  onComplete={handleScanComplete}
-                />
-              )}
-
-              {buildPhase === 'reveal' && (
-                <BuildRevealStageHud
-                  computed={computed}
-                  onExportPng={() => viewportExportRef.current?.()}
-                />
-              )}
-            </section>
-
-            {/* Right Reveal Match Card (Dedicated split pane on Reveal so 3D phone sits unobstructed!) */}
-            {buildPhase === 'reveal' && (
-              <div className="min-h-0 min-w-0 overflow-hidden">
-                <BuildRevealOverlay
-                  config={config}
-                  computed={computed}
-                  onTweakInSandbox={handleTweakInSandbox}
-                  onBuildAnother={handleStartFreshBuild}
-                  onEditSteps={() => {
-                    setBuildPhase('steps');
-                    applyBuildStepFraming(buildStep);
-                  }}
-                  onExportPng={() => viewportExportRef.current?.()}
-                />
-              </div>
             )}
-          </main>
 
-          {/* Mobile Bottom Pane Switcher for Guided Build Steps (< lg) */}
-          {buildPhase === 'steps' && (
-            <nav className="grid shrink-0 grid-cols-2 border-t border-slate-200 bg-white p-1 lg:hidden dark:border-slate-800 dark:bg-[#10161e]">
-              <button
-                onClick={() => setMobilePane('config')}
-                className={`rounded-md py-2 font-mono-tech text-xs font-semibold ${
-                  mobilePane === 'config'
-                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Step {buildStep + 1}: {GUIDED_STEPS[buildStep]?.shortLabel}
-              </button>
-              <button
-                onClick={() => setMobilePane('viewport')}
-                className={`rounded-md py-2 font-mono-tech text-xs font-semibold ${
-                  mobilePane === 'viewport'
-                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                3D Phone (${computed.estimatedRetailUsd})
-              </button>
-            </nav>
-          )}
-        </>
-      ) : (
-        <>
-          <main className="grid min-h-0 min-w-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[315px_minmax(0,1fr)_305px] xl:grid-cols-[335px_minmax(0,1fr)_320px]">
-            {/* Left: Hardware Configurator */}
-            <div className={`${mobilePane === 'config' ? 'block' : 'hidden'} min-h-0 min-w-0 overflow-hidden lg:block`}>
-              <ConfiguratorPanel
+            {buildPhase === 'scanning' && (
+              <BuildScannerOverlay
                 config={config}
                 computed={computed}
-                activeTab={activeTab}
-                onTabChange={(t) => {
-                  soundEngine.playDropdown(true);
-                  setActiveTab(t);
-                }}
+                onComplete={handleScanComplete}
+              />
+            )}
+
+            {buildPhase === 'reveal' && (
+              <BuildRevealStageHud
+                computed={computed}
+                onExportPng={() => viewportExportRef.current?.()}
+              />
+            )}
+          </section>
+
+          {/* Slim Live Telemetry Divider Bar between 3D Phone & Steps (Phone Portrait Only) */}
+          {buildPhase === 'steps' && !isMobile3DFullscreen && (
+            <div className="order-2 md:hidden">{renderMobileTelemetrySplitBar()}</div>
+          )}
+
+          {/* Guided Step Wizard (Bottom on Phone Portrait, Left on Tablet/Desktop) */}
+          {buildPhase === 'steps' && (
+            <div
+              className={`${
+                isMobile3DFullscreen ? 'hidden md:block' : 'order-3 flex-1 md:order-1'
+              } safe-bottom min-h-0 min-w-0 overflow-hidden md:pb-0`}
+            >
+              <GuidedBuilderPanel
+                stepIndex={buildStep}
+                config={config}
+                computed={computed}
+                onSelectStep={handleSelectBuildStep}
                 onUpdateConfig={handleUpdateConfig}
-                onApplyPreset={handleApplyPreset}
+                onFinishBuild={handleFinishBuild}
+                onBackToStart={() => {
+                  setBuildPhase('start');
+                  setIsMobile3DFullscreen(false);
+                  setRenderMode('realistic');
+                  setXray(0);
+                  setExplode(0);
+                  setShowDimensions(false);
+                  setCameraPreset('iso-rear');
+                  setPresetTick((t) => t + 1);
+                }}
               />
             </div>
+          )}
 
-            {/* Center: Interactive 3D CAD / Studio Viewport */}
-            <section className={`${mobilePane === 'viewport' ? 'block' : 'hidden'} relative min-h-0 min-w-0 flex-1 overflow-hidden lg:block`}>
-              <PhoneViewport3D
+          {/* Right/Bottom Reveal Match Card */}
+          {buildPhase === 'reveal' && (
+            <div className="safe-bottom order-2 min-h-0 min-w-0 flex-1 overflow-hidden md:pb-0">
+              <BuildRevealOverlay
                 config={config}
                 computed={computed}
-                renderMode={renderMode}
-                isDark={isDark}
-                explode={explode}
-                xray={xray}
-                showDimensions={showDimensions}
-                autoRotate={autoRotate}
-                cameraPreset={cameraPreset}
-                presetTick={presetTick}
-                selectedPartId={selectedPartId}
-                hoveredPartId={hoveredPartId}
-                exportTriggerRef={viewportExportRef}
-                onSnapshotSaved={handleSnapshotSaved}
-                onExplodeChange={setExplode}
-                onXrayChange={setXray}
-                onSelectPart={(id) => {
-                  if (id) soundEngine.playSelect();
-                  setSelectedPartId(id);
+                onTweakInSandbox={handleTweakInSandbox}
+                onBuildAnother={handleStartFreshBuild}
+                onEditSteps={() => {
+                  setBuildPhase('steps');
+                  applyBuildStepFraming(buildStep);
                 }}
-                onHoverPart={setHoveredPartId}
-                onColorwayChange={(id) =>
-                  handleUpdateConfig({ colorwayId: id, customBackHex: null, customFrameHex: null })
-                }
-                onJumpToTab={setActiveTab}
+                onExportPng={() => viewportExportRef.current?.()}
               />
-            </section>
+            </div>
+          )}
+        </main>
+      ) : (
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[315px_minmax(0,1fr)_305px] xl:grid-cols-[335px_minmax(0,1fr)_320px]">
+          {/* Interactive 3D CAD / Studio Viewport (Top on Phone Portrait, Center on Desktop) */}
+          <section
+            className={`relative min-h-0 min-w-0 overflow-hidden ${
+              isMobile3DFullscreen
+                ? 'order-1 flex-1 md:order-2'
+                : 'order-1 h-[42%] shrink-0 md:order-2 md:h-auto'
+            }`}
+          >
+            {renderMobileViewportCornerControls()}
 
-            {/* Right: Engineering Telemetry & Challenge Checklist */}
-            <div className={`${mobilePane === 'specs' ? 'block' : 'hidden'} min-h-0 lg:block`}>
+            <PhoneViewport3D
+              config={config}
+              computed={computed}
+              renderMode={renderMode}
+              isDark={isDark}
+              explode={explode}
+              xray={xray}
+              showDimensions={showDimensions}
+              autoRotate={autoRotate}
+              cameraPreset={cameraPreset}
+              presetTick={presetTick}
+              selectedPartId={selectedPartId}
+              hoveredPartId={hoveredPartId}
+              isCompactViewport={isCompactSplitViewport}
+              isMobileGpu={isMobileGpu}
+              exportTriggerRef={viewportExportRef}
+              onSnapshotSaved={handleSnapshotSaved}
+              onExplodeChange={setExplode}
+              onXrayChange={setXray}
+              onSelectPart={(id) => {
+                if (id) soundEngine.playSelect();
+                setSelectedPartId(id);
+              }}
+              onHoverPart={setHoveredPartId}
+              onColorwayChange={(id) =>
+                handleUpdateConfig({ colorwayId: id, customBackHex: null, customFrameHex: null })
+              }
+              onJumpToTab={setActiveTab}
+            />
+
+            {renderTabletSpecsButton()}
+          </section>
+
+          {/* Slim Live Telemetry Divider Bar (Phone Portrait Only) */}
+          {!isMobile3DFullscreen && (
+            <div className="order-2 md:hidden">{renderMobileTelemetrySplitBar()}</div>
+          )}
+
+          {/* Hardware Configurator (Bottom on Phone Portrait, Left on Tablet/Desktop) */}
+          <div
+            className={`${
+              isMobile3DFullscreen ? 'hidden md:block' : 'order-3 flex-1 md:order-1'
+            } safe-bottom min-h-0 min-w-0 overflow-hidden md:pb-0`}
+          >
+            <ConfiguratorPanel
+              config={config}
+              computed={computed}
+              activeTab={activeTab}
+              onTabChange={(t) => {
+                soundEngine.playDropdown(true);
+                setActiveTab(t);
+              }}
+              onUpdateConfig={handleUpdateConfig}
+              onApplyPreset={handleApplyPreset}
+            />
+          </div>
+
+          {/* Right: Engineering Telemetry & Challenge Checklist (Desktop lg+ column) */}
+          <div className="hidden min-h-0 lg:order-3 lg:block">
+            <EngineeringDashboard
+              mode={mode}
+              activeChallenge={activeChallenge}
+              onSelectChallenge={setActiveChallenge}
+              config={config}
+              computed={computed}
+              onOpenMatcher={() => {
+                soundEngine.playDropdown(true);
+                setIsMatcherOpen(true);
+              }}
+            />
+          </div>
+        </main>
+      )}
+
+      {/* === MOBILE / TABLET SLIDE-UP ENGINEERING SPECS, RADAR & CHALLENGES DRAWER (< lg) === */}
+      {isMobileSpecsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Engineering Readout & Radar Specs"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setIsMobileSpecsOpen(false)}
+        >
+          <div
+            className="safe-bottom relative flex h-[82dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#10161e]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="h-1 w-8 rounded-full bg-slate-300 dark:bg-slate-700" />
+                <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Live Telemetry &amp; Radar
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileSpecsOpen(false)}
+                aria-label="Close Engineering Readout"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
               <EngineeringDashboard
                 mode={mode}
                 activeChallenge={activeChallenge}
                 onSelectChallenge={setActiveChallenge}
                 config={config}
                 computed={computed}
+                hideHeader
                 onOpenMatcher={() => {
+                  setIsMobileSpecsOpen(false);
                   soundEngine.playDropdown(true);
                   setIsMatcherOpen(true);
                 }}
               />
             </div>
-          </main>
-
-          {/* Mobile Bottom Pane Switcher (< lg) */}
-          <nav className="grid shrink-0 grid-cols-3 border-t border-slate-200 bg-white p-1 lg:hidden dark:border-slate-800 dark:bg-[#10161e]">
-            {(
-              [
-                { id: 'config', label: 'Components' },
-                { id: 'viewport', label: '3D CAD View' },
-                { id: 'specs', label: `Specs ($${computed.estimatedRetailUsd})` },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setMobilePane(item.id)}
-                className={`rounded-md py-2 font-mono-tech text-xs font-semibold ${
-                  mobilePane === item.id
-                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-        </>
+          </div>
+        </div>
       )}
 
       {/* === CLOSEST REAL PHONE MODAL === */}

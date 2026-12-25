@@ -53,6 +53,10 @@ interface PhoneViewport3DProps {
   hideHud?: boolean;
   /** Replace bottom dock with compact live telemetry strip during Guided Build steps */
   showGuidedTelemetry?: boolean;
+  /** Compact split-screen mobile viewport: auto-adjusts camera distance & hides bottom docks */
+  isCompactViewport?: boolean;
+  /** Adaptive mobile WebGL tier (512px reflector, 1024px shadows, 1.5x DPR cap) */
+  isMobileGpu?: boolean;
   /** Exposes the high-res PNG exporter to external UI buttons (e.g. Top Bar & Reveal screen) */
   exportTriggerRef?: React.MutableRefObject<(() => void) | null>;
   onSnapshotSaved?: () => void;
@@ -212,10 +216,18 @@ function categoryToTab(cat: PartCategory): ConfigTab {
 const CameraRig: React.FC<{
   preset: CameraPreset;
   presetTick: number;
+  distanceScale?: number;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   cancelAnimRef: React.MutableRefObject<(() => void) | null>;
   onAnimatingChange: (animating: boolean) => void;
-}> = ({ preset, presetTick, controlsRef, cancelAnimRef, onAnimatingChange }) => {
+}> = ({
+  preset,
+  presetTick,
+  distanceScale = 1,
+  controlsRef,
+  cancelAnimRef,
+  onAnimatingChange,
+}) => {
   const { camera } = useThree();
   const targetPos = useRef(new THREE.Vector3(...PRESET_POSITIONS['iso-rear']));
   const originTarget = useRef(new THREE.Vector3(0, 0, 0));
@@ -236,11 +248,15 @@ const CameraRig: React.FC<{
   useEffect(() => {
     const pos = PRESET_POSITIONS[preset];
     const tgt = PRESET_TARGETS[preset] ?? [0, 0, 0];
-    targetPos.current.set(pos[0], pos[1], pos[2]);
+    targetPos.current.set(
+      pos[0] * distanceScale,
+      pos[1] * distanceScale,
+      pos[2] * distanceScale
+    );
     originTarget.current.set(tgt[0], tgt[1], tgt[2]);
     animating.current = true;
     onAnimatingChange(true);
-  }, [preset, presetTick, onAnimatingChange]);
+  }, [preset, presetTick, distanceScale, onAnimatingChange]);
 
   useFrame((_, delta) => {
     if (!animating.current) return;
@@ -333,9 +349,14 @@ const StudioLightingRig: React.FC<{
   isDark: boolean;
   floorY: number;
   hideFloor?: boolean;
-}> = ({ preset, isDark, floorY, hideFloor = false }) => {
+  isMobileGpu?: boolean;
+}> = ({ preset, isDark, floorY, hideFloor = false, isMobileGpu = false }) => {
   const cfg = getStudioStageConfig(preset, isDark);
   const shadowTex = useMemo(() => createSoftContactShadowTexture(), []);
+  const shadowRes: [number, number] = isMobileGpu ? [1024, 1024] : [2048, 2048];
+  const envRes = isMobileGpu ? 256 : 512;
+  const reflectorRes = isMobileGpu ? 512 : 1024;
+  const reflectorBlur: [number, number] = isMobileGpu ? [256, 256] : cfg.blur;
 
   useEffect(() => {
     return () => {
@@ -352,9 +373,9 @@ const StudioLightingRig: React.FC<{
       >
         <circleGeometry args={[145, 64]} />
         <MeshReflectorMaterial
-          key={`reflector-${preset}-${isDark}`}
-          blur={cfg.blur}
-          resolution={1024}
+          key={`reflector-${preset}-${isDark}-${reflectorRes}`}
+          blur={reflectorBlur}
+          resolution={reflectorRes}
           mixBlur={cfg.mixBlur}
           mixStrength={cfg.mixStrength}
           mixContrast={cfg.mixContrast}
@@ -397,7 +418,7 @@ const StudioLightingRig: React.FC<{
           decay={1.1}
           color="#ffffff"
           castShadow
-          shadow-mapSize={[2048, 2048]}
+          shadow-mapSize={shadowRes}
           shadow-bias={-0.0004}
         />
         {/* Sculpted front-angle key fill so dark phone chassis & transparent internals stay crisp */}
@@ -407,7 +428,7 @@ const StudioLightingRig: React.FC<{
         {/* Crisp opposing warm-white rim kicker */}
         <directionalLight position={[16, 4, -14]} intensity={1.65} color="#fff7ed" />
 
-        <Environment key="studio-env-dramatic-rim" resolution={512} frames={1}>
+        <Environment key={`studio-env-dramatic-rim-${envRes}`} resolution={envRes} frames={1}>
           {/* Deep obsidian launch stage dome */}
           <mesh scale={44}>
             <sphereGeometry args={[1, 24, 24]} />
@@ -500,7 +521,7 @@ const StudioLightingRig: React.FC<{
           intensity={2.35}
           color="#fff0d4"
           castShadow
-          shadow-mapSize={[2048, 2048]}
+          shadow-mapSize={shadowRes}
           shadow-bias={-0.0004}
           shadow-radius={4}
         />
@@ -516,7 +537,7 @@ const StudioLightingRig: React.FC<{
         {/* Balanced cool sky fill from opposite rear */}
         <directionalLight position={[-15, 11, -15]} intensity={1.55} color="#dbeafe" />
 
-        <Environment key={`studio-env-warm-${isDark}`} resolution={512} frames={1}>
+        <Environment key={`studio-env-warm-${isDark}-${envRes}`} resolution={envRes} frames={1}>
           <mesh scale={44}>
             <sphereGeometry args={[1, 24, 24]} />
             <meshBasicMaterial
@@ -596,7 +617,7 @@ const StudioLightingRig: React.FC<{
           intensity={2.15}
           color="#f0f9ff"
           castShadow
-          shadow-mapSize={[2048, 2048]}
+          shadow-mapSize={shadowRes}
           shadow-bias={-0.0004}
           shadow-radius={4}
         />
@@ -611,7 +632,7 @@ const StudioLightingRig: React.FC<{
         {/* Electric cyan industrial rim directional */}
         <directionalLight position={[-15, 10, -16]} intensity={2.05} color="#7dd3fc" />
 
-        <Environment key={`studio-env-tech-${isDark}`} resolution={512} frames={1}>
+        <Environment key={`studio-env-tech-${isDark}-${envRes}`} resolution={envRes} frames={1}>
           <mesh scale={44}>
             <sphereGeometry args={[1, 24, 24]} />
             <meshBasicMaterial
@@ -691,7 +712,7 @@ const StudioLightingRig: React.FC<{
         intensity={2.2}
         color="#ffffff"
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={shadowRes}
         shadow-bias={-0.0004}
         shadow-radius={4}
       />
@@ -707,7 +728,7 @@ const StudioLightingRig: React.FC<{
       {/* Bright Balanced Cool-Neutral Rear Fill */}
       <directionalLight position={[-15, 11, -16]} intensity={1.75} color="#e0f2fe" />
 
-      <Environment key={`studio-env-clean-${isDark}`} resolution={512} frames={1}>
+      <Environment key={`studio-env-clean-${isDark}-${envRes}`} resolution={envRes} frames={1}>
         <mesh scale={44}>
           <sphereGeometry args={[1, 24, 24]} />
           <meshBasicMaterial
@@ -809,6 +830,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   forceAutoRotate = false,
   hideHud = false,
   showGuidedTelemetry = false,
+  isCompactViewport = false,
+  isMobileGpu = false,
   exportTriggerRef,
   onSnapshotSaved,
   onExplodeChange,
@@ -930,9 +953,11 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   const floorY = 0.75 - computed.bodyHeightMm * 0.05 - 0.42;
   const errorWarnings = computed.warnings.filter((w) => w.severity === 'error');
 
+  const distanceScale = isCompactViewport ? 1.15 : 1;
+
   return (
     <div
-      className={`relative h-full w-full overflow-hidden select-none transition-colors duration-300 ${bgClass}`}
+      className={`relative h-full w-full overflow-hidden select-none touch-none transition-colors duration-300 ${bgClass}`}
       style={studioBgStyle}
       onMouseDown={(e) => {
         if (e.button === 1) e.preventDefault();
@@ -958,7 +983,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
 
       {/* FLOATING PART INSPECTOR CALLOUT (WHEN HOVERED / CLICKED) */}
       {!hideHud && inspectedPart && (
-        <div className="absolute top-3 right-3.5 z-30 w-64 rounded-xl border border-slate-300/90 bg-white/96 p-3 shadow-lg backdrop-blur-md dark:border-sky-500/35 dark:bg-[#111822]/96">
+        <div className="absolute top-12 right-2.5 z-30 w-56 rounded-xl border border-slate-300/90 bg-white/96 p-2.5 shadow-lg backdrop-blur-md md:top-3 md:right-3.5 md:w-64 md:p-3 dark:border-sky-500/35 dark:bg-[#111822]/96">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2">
               <span
@@ -1019,12 +1044,22 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
       {/* THREE.JS INTERACTIVE CANVAS */}
       <Canvas
         shadows
-        dpr={[1, 2]}
-        camera={{ position: PRESET_POSITIONS['iso-rear'], fov: 34, near: 0.5, far: 250 }}
+        dpr={isMobileGpu ? [1, 1.5] : [1, 2]}
+        camera={{
+          position: [
+            PRESET_POSITIONS['iso-rear'][0] * distanceScale,
+            PRESET_POSITIONS['iso-rear'][1] * distanceScale,
+            PRESET_POSITIONS['iso-rear'][2] * distanceScale,
+          ],
+          fov: 34,
+          near: 0.5,
+          far: 250,
+        }}
         gl={{
           antialias: true,
           alpha: true,
           preserveDrawingBuffer: true,
+          powerPreference: isMobileGpu ? 'default' : 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,
         }}
@@ -1039,6 +1074,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
         <CameraRig
           preset={cameraPreset}
           presetTick={presetTick}
+          distanceScale={distanceScale}
           controlsRef={controlsRef}
           cancelAnimRef={cancelAnimRef}
           onAnimatingChange={setIsPresetAnimating}
@@ -1083,6 +1119,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
             isDark={isDark}
             floorY={floorY}
             hideFloor={cameraPreset === 'bottom'}
+            isMobileGpu={isMobileGpu}
           />
         )}
 
@@ -1121,6 +1158,10 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
             MIDDLE: THREE.MOUSE.PAN,
             RIGHT: THREE.MOUSE.PAN,
           }}
+          touches={{
+            ONE: THREE.TOUCH.ROTATE,
+            TWO: THREE.TOUCH.DOLLY_PAN,
+          }}
           minDistance={12}
           maxDistance={66}
           maxPolarAngle={
@@ -1133,8 +1174,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
         />
       </Canvas>
 
-      {/* BOTTOM FLOATING STACK: GUIDED LIVE TELEMETRY PILL OR SANDBOX CONTROL DOCK */}
-      {!hideHud && showGuidedTelemetry && (
+      {/* BOTTOM FLOATING STACK: GUIDED LIVE TELEMETRY PILL OR SANDBOX CONTROL DOCK (hidden in compact mobile split view so 3D phone is 100% unobstructed!) */}
+      {!hideHud && !isCompactViewport && showGuidedTelemetry && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1.5">
           {errorWarnings.length > 0 && (
             <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-rose-400/55 bg-rose-600/95 px-3.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
@@ -1211,10 +1252,10 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
         </div>
       )}
 
-      {!hideHud && !showGuidedTelemetry && (
-      <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-2">
+      {!hideHud && !isCompactViewport && !showGuidedTelemetry && (
+      <div className="pointer-events-none safe-bottom absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-col items-center gap-2 sm:bottom-4 sm:max-w-[calc(100%-1.5rem)]">
         <div
-          className={`pointer-events-auto flex flex-wrap items-center justify-center gap-4 rounded-xl border px-4 py-2.5 shadow-md backdrop-blur-md ${
+          className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-xl border px-3 py-2 shadow-md backdrop-blur-md sm:gap-4 sm:px-4 sm:py-2.5 ${
             isDarkStage
               ? 'border-slate-700/85 bg-[#111824]/92'
               : 'border-slate-300/85 bg-white/92 dark:border-slate-700/85 dark:bg-[#131a23]/92'
@@ -1252,7 +1293,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
                   soundEngine.playSliderTick();
                   onExplodeChange(parseFloat(e.target.value));
                 }}
-                className="tech-slider w-28"
+                className="tech-slider mt-1 w-28"
               />
             </div>
           </div>
@@ -1293,7 +1334,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
                   soundEngine.playSliderTick();
                   onXrayChange(parseFloat(e.target.value));
                 }}
-                className="tech-slider w-28"
+                className="tech-slider mt-1 w-28"
               />
             </div>
           </div>
