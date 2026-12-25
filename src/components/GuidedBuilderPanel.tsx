@@ -263,8 +263,8 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
 
   return (
     <aside className="flex h-full w-full flex-col border-r border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0e141c]">
-      {/* === COMPACT MERGED STEPPER + TITLE + DESCRIPTION === */}
-      <div className="border-b border-slate-200/90 bg-white px-4 pt-3 pb-3 dark:border-slate-800 dark:bg-[#10161e]">
+      {/* === COMPACT MERGED STEPPER + TITLE + DESCRIPTION (TITLE/SUBTEXT HIDDEN ON MOBILE TO FREE SPACE!) === */}
+      <div className="border-b border-slate-200/90 bg-white px-3 py-2 md:px-4 md:pt-3 md:pb-3 dark:border-slate-800 dark:bg-[#10161e]">
         {/* Clickable 7-Step Progress Strip */}
         <div className="grid grid-cols-7 gap-1">
           {GUIDED_STEPS.map((s) => {
@@ -308,8 +308,8 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
           })}
         </div>
 
-        {/* Merged Step Number + Section Title Row */}
-        <div className="mt-2.5 flex items-center justify-between gap-2">
+        {/* Merged Step Number + Section Title Row (Desktop/Tablet md+ only) */}
+        <div className="mt-2.5 hidden items-center justify-between gap-2 md:flex">
           <div className="flex min-w-0 items-center gap-2 text-slate-900 dark:text-white">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#0f62fe]/10 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
               {step.icon}
@@ -344,8 +344,8 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
           )}
         </div>
 
-        {/* Short Step Description */}
-        <p className="mt-1 text-[11.5px] leading-snug text-slate-500 dark:text-slate-400">
+        {/* Short Step Description (Desktop/Tablet md+ only) */}
+        <p className="mt-1 hidden text-[11.5px] leading-snug text-slate-500 md:block dark:text-slate-400">
           {step.subtitle}
         </p>
       </div>
