@@ -18,6 +18,7 @@ import {
   RotateCcw,
   RotateCw,
   Ruler,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Sun,
@@ -105,6 +106,7 @@ export function App() {
   const viewMenuDesktopRef = useRef<HTMLDivElement | null>(null);
   const viewMenuMobileRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuMobileRef = useRef<HTMLDivElement | null>(null);
 
   // Modals, Mobile Split-Screen & UI feedback
   const [isMatcherOpen, setIsMatcherOpen] = useState<boolean>(false);
@@ -205,7 +207,10 @@ export function App() {
   useEffect(() => {
     if (!isMoreMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inTablet = moreMenuRef.current?.contains(target);
+      const inMobile = moreMenuMobileRef.current?.contains(target);
+      if (!inTablet && !inMobile) {
         setIsMoreMenuOpen(false);
       }
     };
@@ -761,50 +766,400 @@ export function App() {
   const isCompactSplitViewport =
     isPhonePortrait && showViewportToolbar && !isMobile3DFullscreen;
 
-  // Slim Live Telemetry Split Divider Bar (Phone Portrait < md) — taps open full Specs & Radar Drawer!
-  const renderMobileTelemetrySplitBar = () => (
-    <button
-      type="button"
-      onClick={() => {
-        soundEngine.playDropdown(true);
-        setIsMobileSpecsOpen(true);
-      }}
-      aria-label="Open Full Engineering Readout and 5-Axis Radar Chart"
-      className="z-20 flex h-9 w-full shrink-0 items-center justify-between gap-2 border-y border-slate-200/95 bg-white/98 px-3 text-left shadow-2xs transition active:bg-slate-50 md:hidden dark:border-slate-800 dark:bg-[#111822]/98 dark:active:bg-slate-800/80"
-    >
-      <div className="flex min-w-0 items-center gap-2 font-mono-tech text-[11px]">
+  // Shared ⋯ Overflow Menu Dropdown Content (used on both mobile floating top bar & tablet header)
+  const renderMoreMenuDropdown = () => (
+    <div className="absolute top-full right-0 z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white/98 p-1.5 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/98 dark:text-slate-100">
+      <button
+        type="button"
+        disabled={history.length === 0}
+        onClick={() => {
+          handleUndo();
+          setIsMoreMenuOpen(false);
+        }}
+        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+          history.length === 0
+            ? 'cursor-not-allowed opacity-40'
+            : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`}
+      >
+        <span className="flex items-center gap-2">
+          <Undo2 className="h-3.5 w-3.5" />
+          <span>Undo Last Change</span>
+        </span>
+      </button>
+
+      {canBrowserFullscreen && (
+        <button
+          type="button"
+          onClick={() => {
+            handleToggleBrowserFullscreen();
+            setIsMoreMenuOpen(false);
+          }}
+          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
+          <span className="flex items-center gap-2">
+            {isBrowserFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+            <span>{isBrowserFullscreen ? 'Exit Fullscreen App' : 'Fullscreen App'}</span>
+          </span>
+        </button>
+      )}
+
+      {showViewportToolbar && (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playToggle(!showDimensions);
+              setShowDimensions((s) => !s);
+              setIsMoreMenuOpen(false);
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <span className="flex items-center gap-2">
+              <Ruler className="h-3.5 w-3.5" />
+              <span>3D Millimeter Dims</span>
+            </span>
+            {showDimensions && <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playToggle(!autoRotate);
+              setAutoRotate((v) => !v);
+              setIsMoreMenuOpen(false);
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <span className="flex items-center gap-2">
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>Turntable Spin</span>
+            </span>
+            {autoRotate && <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              viewportExportRef.current?.();
+              setIsMoreMenuOpen(false);
+            }}
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <span className="flex items-center gap-2">
+              <Camera className="h-3.5 w-3.5" />
+              <span>{snapshotSaved ? 'Saved PNG!' : 'Export PNG Snapshot'}</span>
+            </span>
+          </button>
+
+          <div className="my-1 border-t border-slate-200/80 dark:border-slate-800" />
+        </>
+      )}
+
+      <button
+        type="button"
+        onClick={() => {
+          const next = !soundEnabled;
+          setSoundEnabled(next);
+          if (next) {
+            soundEngine.setEnabled(true);
+            soundEngine.playToggle(true);
+          }
+          setIsMoreMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        <span className="flex items-center gap-2">
+          {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          <span>Sound Effects</span>
+        </span>
+        <span className="font-mono-tech text-[10px] text-slate-400">
+          {soundEnabled ? 'ON' : 'OFF'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          handleCopySpec();
+          setIsMoreMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        <span className="flex items-center gap-2">
+          {copiedSpec ? (
+            <Check className="h-3.5 w-3.5 text-emerald-500" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" />
+          )}
+          <span>{copiedSpec ? 'Spec Copied!' : 'Copy Spec Sheet'}</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          soundEngine.playDropdown(true);
+          setIsGuideOpen(true);
+          setIsMoreMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        <span className="flex items-center gap-2">
+          <HelpCircle className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
+          <span>Guide &amp; Shortcuts</span>
+        </span>
+      </button>
+
+      <div className="my-1 border-t border-slate-200/80 dark:border-slate-800" />
+
+      <button
+        type="button"
+        onClick={() => {
+          setHistory((h) => [...h.slice(-29), config]);
+          setConfig(DEFAULT_CONFIG);
+          setSelectedPartId(null);
+          soundEngine.playUndo();
+          setIsMoreMenuOpen(false);
+        }}
+        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+        <span>Reset to Default</span>
+      </button>
+    </div>
+  );
+
+  // Floating Frosted Top Controls on Mobile (< md) — replaces solid header & puts Specs button on top-left!
+  const renderMobileFloatingTopBar = () => {
+    const isDarkStage = isDark && renderMode === 'realistic';
+    const pillSurface = isDarkStage
+      ? 'border-slate-700/80 bg-[#101723]/78 text-slate-100'
+      : 'border-white/65 bg-white/78 text-slate-800 dark:border-slate-700/80 dark:bg-[#101723]/80 dark:text-slate-100';
+
+    return (
+      <div className="pointer-events-none safe-top absolute inset-x-1.5 top-2 z-30 flex items-center justify-between gap-1 md:hidden">
+        {/* Top-Left: Specs Button (replaces PhoneCAD logo!) + CAD/Studio Toggle */}
+        <div className="pointer-events-auto flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playDropdown(true);
+              setIsMobileSpecsOpen(true);
+            }}
+            aria-label="Open Engineering Readout and 5-Axis Radar Specs"
+            className={`flex shrink-0 items-center gap-1 rounded-xl border px-2 py-1.5 font-mono-tech text-[10.5px] font-bold shadow-sm backdrop-blur-md transition active:scale-95 ${pillSurface}`}
+          >
+            <SlidersHorizontal className="h-3 w-3 text-[#0f62fe] dark:text-sky-400" />
+            <span>Specs</span>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                computed.isFeasible ? 'bg-emerald-500' : 'bg-rose-500'
+              }`}
+            />
+          </button>
+
+          {showViewportToolbar && (
+            <div className={`flex shrink-0 items-center rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+              <button
+                type="button"
+                onClick={() => handleRenderModeChange('cad')}
+                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-semibold transition ${
+                  renderMode === 'cad'
+                    ? 'bg-[#0f62fe] text-white shadow-xs dark:bg-sky-500 dark:text-slate-950'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                <Box className="h-3 w-3" />
+                <span>CAD</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRenderModeChange('realistic')}
+                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-semibold transition ${
+                  renderMode === 'realistic'
+                    ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-950'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>Studio</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: Floating Explode + Theme + Full-Screen 3D + Match % + ⋯ */}
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+          {showViewportToolbar ? (
+            <div className={`flex items-center gap-0.5 rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playToggle(!isExplodeOpen && explode < 0.05);
+                    handleToggleExplode();
+                  }}
+                  aria-label="Explode Hardware Layers"
+                  aria-pressed={isExplodeOpen || explode > 0.02}
+                  className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 font-mono-tech text-[10px] font-semibold transition ${
+                    isExplodeOpen || explode > 0.02
+                      ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                      : 'opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  {(isExplodeOpen || explode > 0.02) && (
+                    <span>{Math.round(explode * 100)}%</span>
+                  )}
+                </button>
+
+                {isExplodeOpen && (
+                  <div className="absolute top-full right-0 z-50 mt-2 w-44 rounded-xl border border-slate-200 bg-white/96 px-3 py-2 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/96 dark:text-slate-100">
+                    <input
+                      type="range"
+                      aria-label="Explode Distance"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={explode}
+                      onChange={(e) => {
+                        soundEngine.playSliderTick();
+                        setExplode(parseFloat(e.target.value));
+                      }}
+                      onPointerUp={handleExplodeSliderRelease}
+                      onMouseUp={handleExplodeSliderRelease}
+                      onTouchEnd={handleExplodeSliderRelease}
+                      onKeyUp={handleExplodeSliderRelease}
+                      className="tech-slider w-full"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playToggle(!isDark);
+                  setIsDark((d) => !d);
+                }}
+                aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
+                aria-pressed={isDark}
+                className={`rounded-lg p-1 transition ${
+                  isDark ? 'bg-amber-400/20 text-amber-300' : 'opacity-80 hover:opacity-100'
+                }`}
+              >
+                {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playModeSwitch();
+                  setIsMobile3DFullscreen((f) => !f);
+                }}
+                aria-label={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Expand Full-Screen 3D'}
+                className={`flex items-center gap-0.5 rounded-lg px-1 py-1 font-mono-tech text-[10px] font-semibold transition ${
+                  isMobile3DFullscreen
+                    ? 'bg-[#0f62fe] px-1.5 text-white dark:bg-sky-500 dark:text-slate-950'
+                    : 'opacity-80 hover:opacity-100'
+                }`}
+              >
+                {isMobile3DFullscreen ? (
+                  <>
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span>Done</span>
+                  </>
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playToggle(!isDark);
+                setIsDark((d) => !d);
+              }}
+              aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
+              className={`flex items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
+            >
+              {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playDropdown(true);
+              setIsMatcherOpen(true);
+            }}
+            aria-label="Find Closest Real-World Smartphone Match"
+            className={`flex items-center gap-0.5 rounded-xl border px-1.5 py-1.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] shadow-sm backdrop-blur-md transition active:scale-95 dark:text-sky-300 ${pillSurface}`}
+          >
+            <Smartphone className="h-3 w-3 shrink-0" />
+            <span>{topMatch.matchPercent}%</span>
+          </button>
+
+          <div ref={moreMenuMobileRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playDropdown(!isMoreMenuOpen);
+                setIsMoreMenuOpen((o) => !o);
+              }}
+              aria-label="More Tools & Actions"
+              aria-expanded={isMoreMenuOpen}
+              className={`flex items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
+            {isMoreMenuOpen && renderMoreMenuDropdown()}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Slim Floating Cost · Thickness · Weight Pill at Bottom-Center of Mobile 3D Stage (md:hidden)
+  const renderMobileFloatingTelemetryPill = () => {
+    if (!showViewportToolbar || isMobile3DFullscreen) return null;
+    const isDarkStage = isDark && renderMode === 'realistic';
+    const pillSurface = isDarkStage
+      ? 'border-slate-700/80 bg-[#101723]/78 text-slate-100'
+      : 'border-white/70 bg-white/80 text-slate-800 dark:border-slate-700/80 dark:bg-[#101723]/82 dark:text-slate-100';
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          soundEngine.playDropdown(true);
+          setIsMobileSpecsOpen(true);
+        }}
+        aria-label="Open Full Engineering Readout and 5-Axis Radar Chart"
+        className={`absolute bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1 font-mono-tech text-[11px] shadow-md backdrop-blur-md transition active:scale-95 md:hidden ${pillSurface}`}
+      >
         <span className="font-bold text-slate-900 dark:text-white">
           ${computed.estimatedRetailUsd}
         </span>
-        <span className="text-slate-300 dark:text-slate-700">·</span>
-        <span className="font-semibold text-slate-600 dark:text-slate-300">
-          {computed.totalWeightG}g
-        </span>
-        <span className="text-slate-300 dark:text-slate-700">·</span>
-        <span className="font-semibold text-slate-600 dark:text-slate-300">
-          {computed.bodyThicknessMm}mm
-        </span>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        {computed.isFeasible ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2 className="h-3 w-3" />
-            <span>OK</span>
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-rose-700 dark:text-rose-400">
-            <AlertTriangle className="h-3 w-3" />
+        <span className="opacity-35">·</span>
+        <span className="font-semibold opacity-85">{computed.bodyThicknessMm}mm</span>
+        <span className="opacity-35">·</span>
+        <span className="font-semibold opacity-85">{computed.totalWeightG}g</span>
+        {!computed.isFeasible && (
+          <span className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[9.5px] font-bold text-rose-600 dark:text-rose-400">
+            <AlertTriangle className="h-2.5 w-2.5" />
             <span>{errorWarningCount}</span>
           </span>
         )}
-        <span className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <span>Specs</span>
-          <ChevronUp className="h-3 w-3" />
-        </span>
-      </div>
-    </button>
-  );
+      </button>
+    );
+  };
 
   // Tablet / Landscape floating Specs pill (md..lg where 3rd desktop column is hidden)
   const renderTabletSpecsButton = () => (
@@ -831,9 +1186,12 @@ export function App() {
   );
 
   return (
-    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#f6f5f0] text-[#14171a] dark:bg-[#0e1318] dark:text-slate-100">
-      {/* === SINGLE MERGED TOP BAR (ZERO SECOND BAR, ZERO 3D OVERLAYS!) === */}
-      <header className="safe-top z-30 flex min-h-11 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/90 bg-white/95 px-2.5 backdrop-blur-md sm:min-h-12 sm:gap-2 sm:px-3 dark:border-slate-800 dark:bg-[#10161e]/95">
+    <div className="relative flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#f6f5f0] text-[#14171a] dark:bg-[#0e1318] dark:text-slate-100">
+      {/* === MOBILE FLOATING TOP BAR OVER 3D STAGE (< md ONLY) === */}
+      {renderMobileFloatingTopBar()}
+
+      {/* === DESKTOP & TABLET TOP HEADER (md+ ONLY) === */}
+      <header className="z-30 hidden h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 backdrop-blur-md md:flex dark:border-slate-800 dark:bg-[#10161e]/95">
         {/* Left: Brand + Desktop/Tablet Build/Sandbox + Mobile Merged CAD/Studio */}
         <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
           <div className="flex items-center gap-2">
@@ -1194,7 +1552,7 @@ export function App() {
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
 
-          {/* Mobile / Tablet (< lg) Overflow ⋯ Menu */}
+          {/* Tablet (md..lg) Overflow ⋯ Menu */}
           <div ref={moreMenuRef} className="relative lg:hidden">
             <button
               type="button"
@@ -1209,177 +1567,12 @@ export function App() {
               <MoreHorizontal className="h-4 w-4" />
             </button>
 
-            {isMoreMenuOpen && (
-              <div className="absolute top-full right-0 z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white/98 p-1.5 text-slate-900 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-[#111824]/98 dark:text-slate-100">
-                <button
-                  type="button"
-                  disabled={history.length === 0}
-                  onClick={() => {
-                    handleUndo();
-                    setIsMoreMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-                    history.length === 0
-                      ? 'cursor-not-allowed opacity-40'
-                      : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Undo2 className="h-3.5 w-3.5" />
-                    <span>Undo Last Change</span>
-                  </span>
-                </button>
-
-                {canBrowserFullscreen && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleToggleBrowserFullscreen();
-                      setIsMoreMenuOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <span className="flex items-center gap-2">
-                      {isBrowserFullscreen ? (
-                        <Minimize2 className="h-3.5 w-3.5" />
-                      ) : (
-                        <Maximize2 className="h-3.5 w-3.5" />
-                      )}
-                      <span>{isBrowserFullscreen ? 'Exit Fullscreen App' : 'Fullscreen App'}</span>
-                    </span>
-                  </button>
-                )}
-
-                {showViewportToolbar && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playToggle(!showDimensions);
-                        setShowDimensions((s) => !s);
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Ruler className="h-3.5 w-3.5" />
-                        <span>3D Millimeter Dims</span>
-                      </span>
-                      {showDimensions && <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playToggle(!autoRotate);
-                        setAutoRotate((v) => !v);
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="flex items-center gap-2">
-                        <RotateCw className="h-3.5 w-3.5" />
-                        <span>Turntable Spin</span>
-                      </span>
-                      {autoRotate && <Check className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        viewportExportRef.current?.();
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Camera className="h-3.5 w-3.5" />
-                        <span>{snapshotSaved ? 'Saved PNG!' : 'Export PNG Snapshot'}</span>
-                      </span>
-                    </button>
-
-                    <div className="my-1 border-t border-slate-200/80 dark:border-slate-800" />
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !soundEnabled;
-                    setSoundEnabled(next);
-                    if (next) {
-                      soundEngine.setEnabled(true);
-                      soundEngine.playToggle(true);
-                    }
-                    setIsMoreMenuOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <span className="flex items-center gap-2">
-                    {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                    <span>Sound Effects</span>
-                  </span>
-                  <span className="font-mono-tech text-[10px] text-slate-400">
-                    {soundEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleCopySpec();
-                    setIsMoreMenuOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <span className="flex items-center gap-2">
-                    {copiedSpec ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    <span>{copiedSpec ? 'Spec Copied!' : 'Copy Spec Sheet'}</span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playDropdown(true);
-                    setIsGuideOpen(true);
-                    setIsMoreMenuOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <span className="flex items-center gap-2">
-                    <HelpCircle className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />
-                    <span>Guide &amp; Shortcuts</span>
-                  </span>
-                </button>
-
-                <div className="my-1 border-t border-slate-200/80 dark:border-slate-800" />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHistory((h) => [...h.slice(-29), config]);
-                    setConfig(DEFAULT_CONFIG);
-                    setSelectedPartId(null);
-                    soundEngine.playUndo();
-                    setIsMoreMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Reset to Default</span>
-                </button>
-              </div>
-            )}
+            {isMoreMenuOpen && renderMoreMenuDropdown()}
           </div>
         </div>
       </header>
 
-      {/* === MAIN WORKSPACE: 60:40 MOBILE SPLIT / TABLET 2-COL / DESKTOP === */}
+      {/* === MAIN WORKSPACE: 55:45 MOBILE SPLIT / TABLET 2-COL / DESKTOP === */}
       {mode === 'build' ? (
         <main
           className={`min-h-0 min-w-0 flex-1 overflow-hidden ${
@@ -1390,13 +1583,13 @@ export function App() {
                 : 'grid grid-cols-1'
           }`}
         >
-          {/* Interactive 3D Stage (60% Top on Mobile Split, Right on Tablet/Desktop Steps, Left on Reveal) */}
+          {/* Interactive 3D Stage (55% Top on Mobile Split, Right on Tablet/Desktop Steps, Left on Reveal) */}
           <section
             className={`relative min-h-0 min-w-0 overflow-hidden ${
               buildPhase === 'steps'
                 ? isMobile3DFullscreen
                   ? 'order-1 flex-1 md:order-2'
-                  : 'order-1 h-[60%] shrink-0 md:order-2 md:h-auto'
+                  : 'order-1 h-[55%] shrink-0 md:order-2 md:h-auto'
                 : buildPhase === 'reveal'
                   ? 'order-1 h-[48%] shrink-0 md:h-auto'
                   : 'flex-1'
@@ -1440,6 +1633,7 @@ export function App() {
               onJumpToTab={setActiveTab}
             />
 
+            {buildPhase === 'steps' && renderMobileFloatingTelemetryPill()}
             {buildPhase === 'steps' && renderTabletSpecsButton()}
 
             {buildPhase === 'start' && (
@@ -1447,7 +1641,6 @@ export function App() {
                 hasStartedBefore={hasStartedBuild}
                 onStartFresh={handleStartFreshBuild}
                 onResumeBuild={handleResumeBuild}
-                onOpenSandbox={handleOpenSandboxFromStart}
               />
             )}
 
@@ -1467,17 +1660,12 @@ export function App() {
             )}
           </section>
 
-          {/* Slim Live Telemetry Divider Bar between 3D Phone & Steps (Phone Portrait Only) */}
-          {buildPhase === 'steps' && !isMobile3DFullscreen && (
-            <div className="order-2 md:hidden">{renderMobileTelemetrySplitBar()}</div>
-          )}
-
-          {/* Guided Step Wizard (40% Bottom on Phone Portrait, Left on Tablet/Desktop) */}
+          {/* Guided Step Wizard (45% Bottom on Phone Portrait, Left on Tablet/Desktop) */}
           {buildPhase === 'steps' && (
             <div
               className={`${
-                isMobile3DFullscreen ? 'hidden md:block' : 'order-3 flex-1 md:order-1'
-              } safe-bottom min-h-0 min-w-0 overflow-hidden md:pb-0`}
+                isMobile3DFullscreen ? 'hidden md:block' : 'order-2 flex-1 md:order-1'
+              } safe-bottom min-h-0 min-w-0 overflow-hidden border-t border-slate-200/90 md:border-t-0 md:pb-0 dark:border-slate-800`}
             >
               <GuidedBuilderPanel
                 stepIndex={buildStep}
@@ -1519,12 +1707,12 @@ export function App() {
         </main>
       ) : (
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[315px_minmax(0,1fr)_305px] xl:grid-cols-[335px_minmax(0,1fr)_320px]">
-          {/* Interactive 3D CAD / Studio Viewport (60% Top on Phone Portrait, Center on Desktop) */}
+          {/* Interactive 3D CAD / Studio Viewport (55% Top on Phone Portrait, Center on Desktop) */}
           <section
             className={`relative min-h-0 min-w-0 overflow-hidden ${
               isMobile3DFullscreen
                 ? 'order-1 flex-1 md:order-2'
-                : 'order-1 h-[60%] shrink-0 md:order-2 md:h-auto'
+                : 'order-1 h-[55%] shrink-0 md:order-2 md:h-auto'
             }`}
           >
             <PhoneViewport3D
@@ -1557,19 +1745,15 @@ export function App() {
               onJumpToTab={setActiveTab}
             />
 
+            {renderMobileFloatingTelemetryPill()}
             {renderTabletSpecsButton()}
           </section>
 
-          {/* Slim Live Telemetry Divider Bar (Phone Portrait Only) */}
-          {!isMobile3DFullscreen && (
-            <div className="order-2 md:hidden">{renderMobileTelemetrySplitBar()}</div>
-          )}
-
-          {/* Hardware Configurator (40% Bottom on Phone Portrait, Left on Tablet/Desktop) */}
+          {/* Hardware Configurator (45% Bottom on Phone Portrait, Left on Tablet/Desktop) */}
           <div
             className={`${
-              isMobile3DFullscreen ? 'hidden md:block' : 'order-3 flex-1 md:order-1'
-            } safe-bottom min-h-0 min-w-0 overflow-hidden md:pb-0`}
+              isMobile3DFullscreen ? 'hidden md:block' : 'order-2 flex-1 md:order-1'
+            } safe-bottom min-h-0 min-w-0 overflow-hidden border-t border-slate-200/90 md:border-t-0 md:pb-0 dark:border-slate-800`}
           >
             <ConfiguratorPanel
               config={config}

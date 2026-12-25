@@ -598,7 +598,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
       </div>
 
       {/* === SCROLLABLE BREATHABLE HIGH-DENSITY OPTIONS BODY === */}
-      <div ref={scrollBodyRef} className="thin-scroll flex-1 space-y-4 overflow-y-auto p-3">
+      <div ref={scrollBodyRef} className="thin-scroll flex-1 space-y-2.5 overflow-y-auto p-2.5 md:space-y-3 md:p-3">
         {/* 1. SIZE, SHAPE & RAILS */}
         {activeTab === 'size' && (
           <>
@@ -1702,7 +1702,7 @@ const SectionGroup: React.FC<{
 
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      <div className="mb-1 flex items-center justify-between gap-2">
         <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           {label}
         </span>
