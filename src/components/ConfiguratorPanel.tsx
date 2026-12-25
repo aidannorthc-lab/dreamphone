@@ -64,12 +64,15 @@ import {
 } from '../types';
 import { useCurrency } from '../utils/currency';
 import { ComponentSoundKind, soundEngine } from '../utils/soundEngine';
+import { useSheetDrag } from '../utils/useSheetDrag';
 import { StudioFinishPicker } from './StudioFinishPicker';
 
 interface ConfiguratorPanelProps {
   config: PhoneConfig;
   computed: ComputedPhone;
   activeTab: ConfigTab;
+  isMobileCollapsed?: boolean;
+  onSetMobileCollapsed?: (collapsed: boolean) => void;
   onTabChange: (tab: ConfigTab) => void;
   onUpdateConfig: (patch: Partial<PhoneConfig>) => void;
   onApplyPreset: (presetId: string) => void;
@@ -444,6 +447,8 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
   config,
   computed,
   activeTab,
+  isMobileCollapsed = false,
+  onSetMobileCollapsed,
   onTabChange,
   onUpdateConfig,
   onApplyPreset,
@@ -451,6 +456,18 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const presetRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const { dragOffsetY, didDragRef, onPointerDown: handleHeaderPointerDown } = useSheetDrag({
+    enabled: Boolean(onSetMobileCollapsed),
+    minOffset: isMobileCollapsed ? -28 : -8,
+    maxOffset: isMobileCollapsed ? 8 : 28,
+    onRelease: (dy) => {
+      if (!isMobileCollapsed && dy > 26) {
+        onSetMobileCollapsed?.(true);
+      } else if (isMobileCollapsed && dy < -26) {
+        onSetMobileCollapsed?.(false);
+      }
+    },
+  });
 
   useEffect(() => {
     scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'auto' });
@@ -503,9 +520,30 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
         : 'bad';
 
   return (
-    <aside className="flex h-full w-full flex-col border-r border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0e141c]">
-      {/* === COMPACT UNIFIED 7-TAB HEADER + DESCRIPTION + PRESETS (TITLE/SUBTEXT HIDDEN ON MOBILE TO FREE SPACE!) === */}
-      <div className="border-b border-slate-200/90 bg-white px-3 py-2 md:px-3.5 md:pt-2.5 md:pb-2.5 dark:border-slate-800 dark:bg-[#10161e]">
+    <aside
+      style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
+      className="flex h-full w-full flex-col border-r border-slate-200/90 bg-slate-50/60 transition-transform duration-150 md:transform-none dark:border-slate-800 dark:bg-[#0e141c]"
+    >
+      {/* === COMPACT UNIFIED 7-TAB DRAGGABLE MOBILE TOP BAR === */}
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        className="shrink-0 touch-none select-none border-b border-slate-200/90 bg-white px-3 pt-1.5 pb-2 md:touch-auto md:px-3.5 md:pt-2.5 md:pb-2.5 dark:border-slate-800 dark:bg-[#10161e]"
+      >
+        {/* Mobile Drag-Down / Swipe-Up Handle Pill */}
+        {onSetMobileCollapsed && (
+          <button
+            type="button"
+            onClick={() => {
+              if (didDragRef.current) return;
+              onSetMobileCollapsed(!isMobileCollapsed);
+            }}
+            aria-label={isMobileCollapsed ? 'Swipe up or tap to expand menu' : 'Drag down or tap for full-screen 3D'}
+            className="mx-auto mb-1.5 flex w-16 cursor-grab items-center justify-center py-0.5 active:cursor-grabbing md:hidden"
+          >
+            <span className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-700" />
+          </button>
+        )}
+
         <div className="grid grid-cols-7 gap-1">
           {SANDBOX_TABS.map((t) => {
             const active = activeTab === t.id;
@@ -513,7 +551,13 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => onTabChange(t.id)}
+                onClick={() => {
+                  if (didDragRef.current) return;
+                  onTabChange(t.id);
+                  if (isMobileCollapsed) {
+                    onSetMobileCollapsed?.(false);
+                  }
+                }}
                 title={t.title}
                 className="group flex flex-col items-center gap-1 text-center"
               >

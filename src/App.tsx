@@ -34,6 +34,7 @@ import {
 import {
   BuildRevealOverlay,
   BuildScannerOverlay,
+  RevealSheetState,
 } from './components/BuildRevealOverlay';
 import { SavedPhonesModal } from './components/SavedPhonesModal';
 import { CURRENCY_LIST, useCurrency } from './utils/currency';
@@ -136,7 +137,7 @@ export function App() {
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
   const [isMobile3DFullscreen, setIsMobile3DFullscreen] = useState<boolean>(false);
   const [isMobileSpecsOpen, setIsMobileSpecsOpen] = useState<boolean>(false);
-  const [isRevealSheetExpanded, setIsRevealSheetExpanded] = useState<boolean>(true);
+  const [revealSheetState, setRevealSheetState] = useState<RevealSheetState>('expanded');
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
   const canBrowserFullscreen =
@@ -248,33 +249,69 @@ export function App() {
     };
   }, [isMoreMenuOpen]);
 
-  // Phone Back button / swipe-back exits Full-Screen 3D cleanly instead of navigating away!
+  // Phone Back button / swipe-back exits Full-Screen 3D (docked bottom menu) cleanly instead of navigating away!
   const fullscreenHistoryPushedRef = useRef<boolean>(false);
+  const isRevealMode = mode === 'build' && buildPhase === 'reveal';
+  const isSheetDockedFullscreen = isRevealMode
+    ? revealSheetState === 'collapsed'
+    : isMobile3DFullscreen;
 
-  const handleToggleMobileFullscreen = useCallback(() => {
-    soundEngine.playModeSwitch();
-    setIsMobile3DFullscreen((prev) => {
-      const next = !prev;
-      if (next) {
+  const syncFullscreenHistory = useCallback((enteringFullscreen: boolean) => {
+    if (enteringFullscreen) {
+      if (!fullscreenHistoryPushedRef.current) {
         try {
           window.history.pushState({ phonecadFullscreen3D: true }, '');
           fullscreenHistoryPushedRef.current = true;
         } catch {
           // Ignore history errors in restricted environments
         }
-      } else if (fullscreenHistoryPushedRef.current) {
-        fullscreenHistoryPushedRef.current = false;
-        if (window.history.state?.phonecadFullscreen3D) {
-          window.history.back();
-        }
       }
-      return next;
-    });
+    } else if (fullscreenHistoryPushedRef.current) {
+      fullscreenHistoryPushedRef.current = false;
+      if (window.history.state?.phonecadFullscreen3D) {
+        window.history.back();
+      }
+    }
   }, []);
+
+  const handleSetMobileSheetCollapsed = useCallback(
+    (collapsed: boolean) => {
+      soundEngine.playModeSwitch();
+      setIsMobile3DFullscreen(collapsed);
+      syncFullscreenHistory(collapsed);
+    },
+    [syncFullscreenHistory]
+  );
+
+  const handleChangeRevealSheetState = useCallback(
+    (next: RevealSheetState) => {
+      setRevealSheetState(next);
+      syncFullscreenHistory(next === 'collapsed');
+    },
+    [syncFullscreenHistory]
+  );
+
+  const handleToggleMobileFullscreen = useCallback(() => {
+    if (isRevealMode) {
+      soundEngine.playModeSwitch();
+      const next: RevealSheetState = revealSheetState === 'collapsed' ? 'expanded' : 'collapsed';
+      setRevealSheetState(next);
+      syncFullscreenHistory(next === 'collapsed');
+      return;
+    }
+    const next = !isMobile3DFullscreen;
+    soundEngine.playModeSwitch();
+    setIsMobile3DFullscreen(next);
+    syncFullscreenHistory(next);
+  }, [isRevealMode, revealSheetState, isMobile3DFullscreen, syncFullscreenHistory]);
 
   useEffect(() => {
     const onPopState = () => {
-      if (isMobile3DFullscreen) {
+      if (isRevealMode && revealSheetState === 'collapsed') {
+        fullscreenHistoryPushedRef.current = false;
+        soundEngine.playModeSwitch();
+        setRevealSheetState('expanded');
+      } else if (isMobile3DFullscreen) {
         fullscreenHistoryPushedRef.current = false;
         soundEngine.playModeSwitch();
         setIsMobile3DFullscreen(false);
@@ -282,7 +319,7 @@ export function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [isMobile3DFullscreen]);
+  }, [isRevealMode, revealSheetState, isMobile3DFullscreen]);
 
   // Close mobile specs drawer on Escape
   useEffect(() => {
@@ -475,7 +512,7 @@ export function App() {
   }, []);
 
   const handleScanComplete = useCallback(() => {
-    setIsRevealSheetExpanded(true);
+    setRevealSheetState('expanded');
     setBuildPhase('reveal');
   }, []);
 
@@ -882,8 +919,7 @@ export function App() {
     () => computed.warnings.filter((w) => w.severity === 'error').length,
     [computed.warnings]
   );
-  const isCompactSplitViewport =
-    isPhonePortrait && showViewportToolbar && !isMobile3DFullscreen;
+  const isCompactSplitViewport = isPhonePortrait && showViewportToolbar;
 
   // Shared ⋯ Overflow Menu Dropdown Content (used on both mobile floating top bar & tablet header)
   const renderMoreMenuDropdown = () => (
@@ -1217,15 +1253,15 @@ export function App() {
             <button
               type="button"
               onClick={handleToggleMobileFullscreen}
-              aria-label={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Expand Full-Screen 3D'}
-              title={isMobile3DFullscreen ? 'Exit Full-Screen 3D' : 'Full-Screen 3D'}
+              aria-label={isSheetDockedFullscreen ? 'Exit Full-Screen 3D' : 'Expand Full-Screen 3D'}
+              title={isSheetDockedFullscreen ? 'Exit Full-Screen 3D' : 'Full-Screen 3D'}
               className={`flex items-center justify-center rounded-lg px-1.5 py-1 transition ${
-                isMobile3DFullscreen
+                isSheetDockedFullscreen
                   ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
                   : 'opacity-80 hover:opacity-100'
               }`}
             >
-              {isMobile3DFullscreen ? (
+              {isSheetDockedFullscreen ? (
                 <Minimize2 className="h-3.5 w-3.5" />
               ) : (
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -1233,17 +1269,40 @@ export function App() {
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playToggle(!isDark);
-              setIsDark((d) => !d);
-            }}
-            aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
-            className={`pointer-events-auto flex shrink-0 items-center justify-center rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition ${pillSurface}`}
-          >
-            {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5" />}
-          </button>
+          <div className={`pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-xl border p-0.5 shadow-sm backdrop-blur-md ${pillSurface}`}>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playToggle(!isDark);
+                setIsDark((d) => !d);
+              }}
+              aria-label={isDark ? 'Switch to Light Studio Theme' : 'Switch to Dark Studio Theme'}
+              className={`flex items-center justify-center rounded-lg px-1.5 py-1 transition ${
+                isDark ? 'bg-amber-400/20 text-amber-300' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+            {isRevealMode && (
+              <button
+                type="button"
+                onClick={handleToggleMobileFullscreen}
+                aria-label={isSheetDockedFullscreen ? 'Restore Closest Match Sheet' : 'Full-Screen 3D'}
+                title={isSheetDockedFullscreen ? 'Restore Closest Match Sheet' : 'Full-Screen 3D'}
+                className={`flex items-center justify-center rounded-lg px-1.5 py-1 transition ${
+                  isSheetDockedFullscreen
+                    ? 'bg-[#0f62fe] text-white dark:bg-sky-500 dark:text-slate-950'
+                    : 'opacity-80 hover:opacity-100'
+                }`}
+              >
+                {isSheetDockedFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+          </div>
         )}
 
         {/* Match % Pill */}
@@ -1318,9 +1377,10 @@ export function App() {
     );
   };
 
-  // Slim Floating Cost · Thickness · Weight Pill at Bottom-Center of Mobile 3D Stage (md:hidden)
+  // Slim Floating Cost · Thickness · Weight Pill at Bottom-Center of Mobile 3D Stage (stays visible in docked fullscreen too!)
   const renderMobileFloatingTelemetryPill = () => {
-    if (!showViewportToolbar || isMobile3DFullscreen) return null;
+    const showOnReveal = isRevealMode && revealSheetState !== 'expanded';
+    if (!showViewportToolbar && !showOnReveal) return null;
     const isDarkStage = isDark && renderMode === 'realistic';
     const pillSurface = isDarkStage
       ? 'border-slate-700/80 bg-[#101723]/78 text-slate-100'
@@ -1807,17 +1867,19 @@ export function App() {
           className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${
             buildPhase === 'steps'
               ? 'flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[365px_minmax(0,1fr)] xl:grid-cols-[395px_minmax(0,1fr)]'
-              : 'grid grid-cols-1'
+              : buildPhase === 'reveal'
+                ? 'flex flex-col md:grid md:grid-cols-1'
+                : 'grid grid-cols-1'
           }`}
         >
-          {/* Interactive 3D Stage (55% Top on Mobile Split, Right on Tablet/Desktop Steps, Full-Bleed behind Frosted Reveal!) */}
+          {/* Interactive 3D Stage (flex-1 above docked/open bottom sheet on mobile, full canvas on desktop!) */}
           <section
             className={`relative min-h-0 min-w-0 overflow-hidden ${
               buildPhase === 'steps'
-                ? isMobile3DFullscreen
-                  ? 'order-1 flex-1 md:order-2'
-                  : 'order-1 h-[55%] shrink-0 md:order-2 md:h-auto'
-                : 'h-full w-full flex-1'
+                ? 'order-1 flex-1 md:order-2 md:h-auto'
+                : buildPhase === 'reveal'
+                  ? 'order-1 flex-1 md:h-full md:w-full'
+                  : 'h-full w-full flex-1'
             }`}
           >
             <PhoneViewport3D
@@ -1860,7 +1922,8 @@ export function App() {
             />
 
             {buildPhase === 'steps' && renderMobileVerticalExplodeSlider()}
-            {buildPhase === 'steps' && renderMobileFloatingTelemetryPill()}
+            {(buildPhase === 'steps' || buildPhase === 'reveal') &&
+              renderMobileFloatingTelemetryPill()}
             {buildPhase === 'steps' && renderTabletSpecsButton()}
 
             {buildPhase === 'start' && (
@@ -1882,17 +1945,21 @@ export function App() {
             )}
           </section>
 
-          {/* Guided Step Wizard (45% Bottom on Phone Portrait, Left on Tablet/Desktop) */}
+          {/* Guided Step Wizard (45% Open / 52px Docked Top Bar on Mobile, Left Column on Tablet/Desktop) */}
           {buildPhase === 'steps' && (
             <div
               className={`${
-                isMobile3DFullscreen ? 'hidden md:block' : 'order-2 flex-1 md:order-1'
+                isMobile3DFullscreen
+                  ? 'order-2 h-[54px] shrink-0 md:order-1 md:h-auto'
+                  : 'order-2 h-[45%] shrink-0 md:order-1 md:h-auto'
               } safe-bottom min-h-0 min-w-0 overflow-hidden border-t border-slate-200/90 md:border-t-0 md:pb-0 dark:border-slate-800`}
             >
               <GuidedBuilderPanel
                 stepIndex={buildStep}
                 config={config}
                 computed={computed}
+                isMobileCollapsed={isMobile3DFullscreen}
+                onSetMobileCollapsed={handleSetMobileSheetCollapsed}
                 onSelectStep={handleSelectBuildStep}
                 onUpdateConfig={handleUpdateConfig}
                 onFinishBuild={handleFinishBuild}
@@ -1910,24 +1977,29 @@ export function App() {
             </div>
           )}
 
-          {/* Swipeable Match Reveal Sheet: fills most of mobile screen (86%), swipe down -> 45% view! */}
+          {/* Unified Draggable Closest Match Sheet: 86% Expanded / 45% Half / 56px Docked Top Bar (Full-Screen 3D)! */}
           {buildPhase === 'reveal' && (
             <div
-              className={`safe-bottom pointer-events-auto absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-3xl shadow-2xl transition-[height] duration-300 ease-out md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl md:pb-0 lg:w-[510px] xl:w-[540px] ${
-                isRevealSheetExpanded ? 'h-[86%]' : 'h-[45%]'
+              className={`safe-bottom pointer-events-auto order-2 z-20 shrink-0 overflow-hidden rounded-t-3xl shadow-2xl md:absolute md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl md:pb-0 lg:w-[510px] xl:w-[540px] ${
+                revealSheetState === 'expanded'
+                  ? 'h-[86%]'
+                  : revealSheetState === 'half'
+                    ? 'h-[45%]'
+                    : 'h-[56px]'
               }`}
             >
               <BuildRevealOverlay
                 config={config}
                 computed={computed}
-                isSheetExpanded={isRevealSheetExpanded}
-                onToggleSheetExpanded={setIsRevealSheetExpanded}
+                sheetState={revealSheetState}
+                onChangeSheetState={handleChangeRevealSheetState}
                 savedCount={savedPhones.length}
                 onSavePhone={handleSaveCurrentPhone}
                 onOpenSavedPhones={() => setIsSavedPhonesOpen(true)}
                 onTweakInSandbox={handleTweakInSandbox}
                 onBuildAnother={handleStartFreshBuild}
                 onEditSteps={() => {
+                  setRevealSheetState('expanded');
                   setBuildPhase('steps');
                   applyBuildStepFraming(buildStep);
                 }}
@@ -1938,14 +2010,8 @@ export function App() {
         </main>
       ) : (
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[315px_minmax(0,1fr)_305px] xl:grid-cols-[335px_minmax(0,1fr)_320px]">
-          {/* Interactive 3D CAD / Studio Viewport (55% Top on Phone Portrait, Center on Desktop) */}
-          <section
-            className={`relative min-h-0 min-w-0 overflow-hidden ${
-              isMobile3DFullscreen
-                ? 'order-1 flex-1 md:order-2'
-                : 'order-1 h-[55%] shrink-0 md:order-2 md:h-auto'
-            }`}
-          >
+          {/* Interactive 3D CAD / Studio Viewport (flex-1 above docked/open bottom sheet on mobile, Center on Desktop) */}
+          <section className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden md:order-2 md:h-auto">
             <PhoneViewport3D
               config={config}
               computed={computed}
@@ -1982,16 +2048,20 @@ export function App() {
             {renderTabletSpecsButton()}
           </section>
 
-          {/* Hardware Configurator (45% Bottom on Phone Portrait, Left on Tablet/Desktop) */}
+          {/* Hardware Configurator (45% Open / 54px Docked Top Bar on Mobile, Left on Tablet/Desktop) */}
           <div
             className={`${
-              isMobile3DFullscreen ? 'hidden md:block' : 'order-2 flex-1 md:order-1'
+              isMobile3DFullscreen
+                ? 'order-2 h-[54px] shrink-0 md:order-1 md:h-auto'
+                : 'order-2 h-[45%] shrink-0 md:order-1 md:h-auto'
             } safe-bottom min-h-0 min-w-0 overflow-hidden border-t border-slate-200/90 md:border-t-0 md:pb-0 dark:border-slate-800`}
           >
             <ConfiguratorPanel
               config={config}
               computed={computed}
               activeTab={activeTab}
+              isMobileCollapsed={isMobile3DFullscreen}
+              onSetMobileCollapsed={handleSetMobileSheetCollapsed}
               onTabChange={(t) => {
                 soundEngine.playDropdown(true);
                 setActiveTab(t);

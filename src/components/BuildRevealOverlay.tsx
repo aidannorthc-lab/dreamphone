@@ -29,6 +29,7 @@ import { ComputedPhone, PhoneConfig } from '../types';
 import { useCurrency } from '../utils/currency';
 import { copyOrShareBuildLink, generateDefaultPhoneName } from '../utils/savedPhones';
 import { soundEngine } from '../utils/soundEngine';
+import { useSheetDrag } from '../utils/useSheetDrag';
 import { RadarScoreChart } from './RadarScoreChart';
 
 interface BuildScannerOverlayProps {
@@ -189,11 +190,13 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
   );
 };
 
+export type RevealSheetState = 'expanded' | 'half' | 'collapsed';
+
 interface BuildRevealOverlayProps {
   config: PhoneConfig;
   computed: ComputedPhone;
-  isSheetExpanded?: boolean;
-  onToggleSheetExpanded?: (expanded: boolean) => void;
+  sheetState?: RevealSheetState;
+  onChangeSheetState?: (next: RevealSheetState) => void;
   savedCount: number;
   onSavePhone: (customName?: string) => void;
   onOpenSavedPhones: () => void;
@@ -206,8 +209,8 @@ interface BuildRevealOverlayProps {
 export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   config,
   computed,
-  isSheetExpanded = true,
-  onToggleSheetExpanded,
+  sheetState = 'expanded',
+  onChangeSheetState,
   savedCount,
   onSavePhone,
   onOpenSavedPhones,
@@ -226,9 +229,29 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   const [phoneName, setPhoneName] = useState('');
   const [justSaved, setJustSaved] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const touchStartYRef = React.useRef<number | null>(null);
+  const bodyTouchStartYRef = React.useRef<number | null>(null);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const defaultNamePlaceholder = useMemo(() => generateDefaultPhoneName(config), [config]);
+
+  const { dragOffsetY, didDragRef, onPointerDown: handleHeaderPointerDown } = useSheetDrag({
+    enabled: Boolean(onChangeSheetState),
+    minOffset: sheetState === 'collapsed' ? -28 : -16,
+    maxOffset: sheetState === 'collapsed' ? 8 : 32,
+    onRelease: (dy) => {
+      if (!onChangeSheetState) return;
+      if (dy > 26) {
+        soundEngine.playDropdown(false);
+        if (sheetState === 'expanded') {
+          onChangeSheetState(dy > 130 ? 'collapsed' : 'half');
+        } else if (sheetState === 'half') {
+          onChangeSheetState('collapsed');
+        }
+      } else if (dy < -26) {
+        soundEngine.playDropdown(true);
+        onChangeSheetState('expanded');
+      }
+    },
+  });
 
   if (results.length === 0) return null;
 
@@ -262,82 +285,108 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
     }
   };
 
-  // Swipe-down to 45% / swipe-up to 84% handler on grab bar & top-of-scroll pull
-  const handleSwipeStart = (clientY: number) => {
-    touchStartYRef.current = clientY;
+  const handleBodyTouchStart = (clientY: number) => {
+    bodyTouchStartYRef.current = clientY;
   };
-  const handleSwipeEnd = (clientY: number, fromHandle: boolean) => {
-    if (touchStartYRef.current === null || !onToggleSheetExpanded) return;
-    const dy = clientY - touchStartYRef.current;
-    touchStartYRef.current = null;
+  const handleBodyTouchEnd = (clientY: number) => {
+    if (bodyTouchStartYRef.current === null || !onChangeSheetState) return;
+    const dy = clientY - bodyTouchStartYRef.current;
+    bodyTouchStartYRef.current = null;
     const atTop = (scrollContainerRef.current?.scrollTop ?? 0) <= 4;
-    if (dy > 44 && (fromHandle || (isSheetExpanded && atTop))) {
+    if (dy > 44 && atTop) {
       soundEngine.playDropdown(false);
-      onToggleSheetExpanded(false);
-    } else if (dy < -44 && (fromHandle || !isSheetExpanded)) {
+      if (sheetState === 'expanded') {
+        onChangeSheetState(dy > 140 ? 'collapsed' : 'half');
+      } else if (sheetState === 'half') {
+        onChangeSheetState('collapsed');
+      }
+    } else if (dy < -44 && sheetState !== 'expanded') {
       soundEngine.playDropdown(true);
-      onToggleSheetExpanded(true);
+      onChangeSheetState('expanded');
     }
   };
 
-  return (
-    <aside className="flex h-full w-full flex-col border-t border-slate-200 bg-white shadow-2xl md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]">
-      {/* Mobile Swipe Grab-Handle Bar (swipe down -> 45% view, swipe up / tap -> 84% view) */}
-      {onToggleSheetExpanded && (
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label={isSheetExpanded ? 'Swipe down or tap to shrink match sheet' : 'Swipe up or tap to expand match sheet'}
-          onClick={() => {
-            soundEngine.playDropdown(!isSheetExpanded);
-            onToggleSheetExpanded(!isSheetExpanded);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onToggleSheetExpanded(!isSheetExpanded);
-            }
-          }}
-          onPointerDown={(e) => handleSwipeStart(e.clientY)}
-          onPointerUp={(e) => handleSwipeEnd(e.clientY, true)}
-          onTouchStart={(e) => handleSwipeStart(e.touches[0].clientY)}
-          onTouchEnd={(e) => handleSwipeEnd(e.changedTouches[0].clientY, true)}
-          className="flex shrink-0 cursor-grab touch-none flex-col items-center justify-center py-2 active:cursor-grabbing md:hidden"
-        >
-          <span className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
-        </div>
-      )}
+  const isCollapsed = sheetState === 'collapsed';
 
-      {/* Scrollable Reveal Content — concise header scrolls cleanly with the rest of the UI! */}
+  return (
+    <aside
+      style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
+      className="flex h-full w-full flex-col border-t border-slate-200 bg-white shadow-2xl transition-transform duration-150 md:transform-none md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]"
+    >
+      {/* Docked Draggable Top Bar (remains visible at bottom when dragged down to full-screen 3D!) */}
       <div
-        ref={scrollContainerRef}
-        onTouchStart={(e) => handleSwipeStart(e.touches[0].clientY)}
-        onTouchEnd={(e) => handleSwipeEnd(e.changedTouches[0].clientY, false)}
-        className="thin-scroll flex-1 space-y-3 overflow-y-auto px-4 pt-1 pb-4 sm:space-y-3.5 sm:p-5"
+        onPointerDown={handleHeaderPointerDown}
+        onClick={() => {
+          if (didDragRef.current || !onChangeSheetState) return;
+          if (isCollapsed) {
+            soundEngine.playDropdown(true);
+            onChangeSheetState('expanded');
+          }
+        }}
+        className={`shrink-0 touch-none select-none border-b border-slate-200/80 bg-white px-4 pt-1.5 pb-2 md:touch-auto md:px-5 md:pt-3.5 md:pb-2.5 dark:border-slate-800 dark:bg-[#0f1621] ${
+          isCollapsed ? 'cursor-pointer' : ''
+        }`}
       >
-        {/* Concise Inline Header (scrolls out of the way cleanly!) */}
+        {/* Mobile Grab-Handle Pill */}
+        {onChangeSheetState && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (didDragRef.current) return;
+              soundEngine.playDropdown(isCollapsed);
+              onChangeSheetState(
+                isCollapsed ? 'expanded' : sheetState === 'expanded' ? 'half' : 'collapsed'
+              );
+            }}
+            aria-label={
+              isCollapsed
+                ? 'Swipe up or tap to restore Closest Match menu'
+                : 'Drag down to shrink or collapse Closest Match menu'
+            }
+            className="mx-auto mb-1.5 flex w-16 cursor-grab items-center justify-center py-0.5 active:cursor-grabbing md:hidden"
+          >
+            <span className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-700" />
+          </button>
+        )}
+
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
-              <Sparkles className="h-4 w-4" />
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
+              <Sparkles className="h-3.5 w-3.5" />
             </div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            <h2 className="shrink-0 text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
               Closest Match
             </h2>
+            {isCollapsed && (
+              <span className="truncate rounded-md bg-[#0f62fe]/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] md:hidden dark:bg-sky-500/20 dark:text-sky-300">
+                {featured.phone.name} · {featured.matchPercent}%
+              </span>
+            )}
           </div>
 
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
+              if (didDragRef.current) return;
               soundEngine.playDropdown(false);
               onEditSteps();
             }}
-            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono-tech text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono-tech text-[10.5px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             ← Edit
           </button>
         </div>
+      </div>
 
+      {/* Scrollable Reveal Content */}
+      <div
+        ref={scrollContainerRef}
+        onTouchStart={(e) => handleBodyTouchStart(e.touches[0].clientY)}
+        onTouchEnd={(e) => handleBodyTouchEnd(e.changedTouches[0].clientY)}
+        className="thin-scroll flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-4 sm:space-y-3.5 sm:p-5"
+      >
         {/* Featured Match Hero */}
         <div className="rounded-xl border border-[#0f62fe]/35 bg-gradient-to-br from-[#0f62fe]/[0.04] to-transparent p-3.5 sm:p-4 dark:border-sky-400/35 dark:from-sky-500/10">
           <div className="flex items-start justify-between gap-2.5">

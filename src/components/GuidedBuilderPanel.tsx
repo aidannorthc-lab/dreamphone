@@ -64,6 +64,7 @@ import {
 } from '../types';
 import { useCurrency } from '../utils/currency';
 import { ComponentSoundKind, soundEngine } from '../utils/soundEngine';
+import { useSheetDrag } from '../utils/useSheetDrag';
 import { StudioFinishPicker } from './StudioFinishPicker';
 
 export interface GuidedStepMeta {
@@ -215,6 +216,8 @@ interface GuidedBuilderPanelProps {
   stepIndex: number;
   config: PhoneConfig;
   computed: ComputedPhone;
+  isMobileCollapsed?: boolean;
+  onSetMobileCollapsed?: (collapsed: boolean) => void;
   onSelectStep: (idx: number) => void;
   onUpdateConfig: (patch: Partial<PhoneConfig>) => void;
   onFinishBuild: () => void;
@@ -225,6 +228,8 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
   stepIndex,
   config,
   computed,
+  isMobileCollapsed = false,
+  onSetMobileCollapsed,
   onSelectStep,
   onUpdateConfig,
   onFinishBuild,
@@ -236,6 +241,18 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
   const isLastCoreStep = stepIndex === 4;
   const isFinalStep = stepIndex === GUIDED_STEPS.length - 1;
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const { dragOffsetY, didDragRef, onPointerDown: handleHeaderPointerDown } = useSheetDrag({
+    enabled: Boolean(onSetMobileCollapsed),
+    minOffset: isMobileCollapsed ? -28 : -8,
+    maxOffset: isMobileCollapsed ? 8 : 28,
+    onRelease: (dy) => {
+      if (!isMobileCollapsed && dy > 26) {
+        onSetMobileCollapsed?.(true);
+      } else if (isMobileCollapsed && dy < -26) {
+        onSetMobileCollapsed?.(false);
+      }
+    },
+  });
 
   useEffect(() => {
     scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'auto' });
@@ -268,9 +285,30 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
         : 'bad';
 
   return (
-    <aside className="flex h-full w-full flex-col border-r border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-[#0e141c]">
-      {/* === COMPACT MERGED STEPPER + TITLE + DESCRIPTION (TITLE/SUBTEXT HIDDEN ON MOBILE TO FREE SPACE!) === */}
-      <div className="border-b border-slate-200/90 bg-white px-3 py-2 md:px-4 md:pt-3 md:pb-3 dark:border-slate-800 dark:bg-[#10161e]">
+    <aside
+      style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
+      className="flex h-full w-full flex-col border-r border-slate-200/90 bg-slate-50/60 transition-transform duration-150 md:transform-none dark:border-slate-800 dark:bg-[#0e141c]"
+    >
+      {/* === COMPACT MERGED STEPPER + DRAGGABLE MOBILE TOP BAR === */}
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        className="shrink-0 touch-none select-none border-b border-slate-200/90 bg-white px-3 pt-1.5 pb-2 md:touch-auto md:px-4 md:pt-3 md:pb-3 dark:border-slate-800 dark:bg-[#10161e]"
+      >
+        {/* Mobile Drag-Down / Swipe-Up Handle Pill */}
+        {onSetMobileCollapsed && (
+          <button
+            type="button"
+            onClick={() => {
+              if (didDragRef.current) return;
+              onSetMobileCollapsed(!isMobileCollapsed);
+            }}
+            aria-label={isMobileCollapsed ? 'Swipe up or tap to expand menu' : 'Drag down or tap for full-screen 3D'}
+            className="mx-auto mb-1.5 flex w-16 cursor-grab items-center justify-center py-0.5 active:cursor-grabbing md:hidden"
+          >
+            <span className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-700" />
+          </button>
+        )}
+
         {/* Clickable 7-Step Progress Strip */}
         <div className="grid grid-cols-7 gap-1">
           {GUIDED_STEPS.map((s) => {
@@ -281,8 +319,12 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
                 key={s.id}
                 type="button"
                 onClick={() => {
+                  if (didDragRef.current) return;
                   soundEngine.playDropdown(true);
                   onSelectStep(s.index);
+                  if (isMobileCollapsed) {
+                    onSetMobileCollapsed?.(false);
+                  }
                 }}
                 title={`${s.index + 1}. ${s.title}`}
                 className="group flex flex-col items-center gap-1 text-center"
