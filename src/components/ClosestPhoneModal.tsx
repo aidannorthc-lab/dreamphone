@@ -22,6 +22,7 @@ import {
   getAmazonUkBuyUrl,
 } from '../data/realPhones';
 import { ComputedPhone, PhoneConfig } from '../types';
+import { useCurrency } from '../utils/currency';
 import { soundEngine } from '../utils/soundEngine';
 import { RadarScoreChart } from './RadarScoreChart';
 
@@ -40,6 +41,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
   config,
   computed,
 }) => {
+  const { formatRetail } = useCurrency();
   const results = useMemo(
     () => findClosestRealPhones(config, computed, 4),
     [config, computed]
@@ -132,7 +134,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
       },
       {
         label: 'Computing trait similarity & 5-axis radar score',
-        meta: `${displaySize.inches}" · ${config.targetBatteryMah.toLocaleString()} mAh · ~$${computed.estimatedRetailUsd}`,
+        meta: `${displaySize.inches}" · ${config.targetBatteryMah.toLocaleString()} mAh · ~${formatRetail(computed.estimatedRetailUsd)}`,
       },
     ];
 
@@ -265,7 +267,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
                     {activeIndex === 0 ? '#1 Best Match' : `#${activeIndex + 1} Close Match`}
                   </span>
                   <span className="font-mono-tech text-xs text-slate-500 dark:text-slate-400">
-                    {featured.phone.brand} · {featured.phone.year} · MSRP ${featured.phone.priceUsd}
+                    {featured.phone.brand} · {featured.phone.year} · MSRP {formatRetail(featured.phone.priceUsd)}
                   </span>
                 </div>
                 <h3 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -334,8 +336,8 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
                 <CompactStatPill
                   icon={<DollarSign className="h-3 w-3 text-amber-500 dark:text-amber-400" />}
                   title="Price"
-                  mine={`$${computed.estimatedRetailUsd}`}
-                  theirs={`$${featured.phone.priceUsd}`}
+                  mine={formatRetail(computed.estimatedRetailUsd)}
+                  theirs={formatRetail(featured.phone.priceUsd)}
                 />
               </div>
             </div>
@@ -423,7 +425,7 @@ export const ClosestPhoneModal: React.FC<ClosestPhoneModalProps> = ({
                         {item.phone.screenInches}" · {item.phone.thicknessMm}mm · {item.phone.weightG}g
                       </div>
                       <div className="mt-0.5 font-mono-tech text-[10px] text-slate-500 dark:text-slate-400">
-                        {item.phone.batteryMah}mAh · ${item.phone.priceUsd}
+                        {item.phone.batteryMah}mAh · {formatRetail(item.phone.priceUsd)}
                       </div>
                     </div>
                   </button>

@@ -33,6 +33,7 @@ import {
   BuildRevealOverlay,
   BuildScannerOverlay,
 } from './components/BuildRevealOverlay';
+import { CURRENCY_LIST, useCurrency } from './utils/currency';
 import { BuildStartOverlay } from './components/BuildStartOverlay';
 import { ClosestPhoneModal } from './components/ClosestPhoneModal';
 import { ConfiguratorPanel, PRESET_BUILDS } from './components/ConfiguratorPanel';
@@ -108,6 +109,8 @@ export function App() {
   const moreMenuMobileRef = useRef<HTMLDivElement | null>(null);
 
   // Modals, Mobile Split-Screen & UI feedback
+  const { currency, meta: currencyMeta, setCurrency, cycleCurrency, formatPrice, formatRetail } =
+    useCurrency();
   const [isMatcherOpen, setIsMatcherOpen] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
@@ -587,7 +590,7 @@ export function App() {
       `PHONECAD CUSTOM HARDWARE SPEC`,
       `=============================`,
       `Dimensions: ${computed.bodyHeightMm} × ${computed.bodyWidthMm} × ${computed.bodyThicknessMm} mm (+${computed.cameraBumpMm} mm camera bump)`,
-      `Weight: ${computed.totalWeightG} g | Est. Retail: $${computed.estimatedRetailUsd} (BOM $${computed.bomCostUsd})`,
+      `Weight: ${computed.totalWeightG} g | Est. Retail: ${formatRetail(computed.estimatedRetailUsd)} (BOM ${formatPrice(computed.bomCostUsd)})`,
       `Display: ${sz.inches}" ${panel.name} (${computed.screenToBodyRatio}% screen-to-body) · Wallpaper: ${wallpaper.name}`,
       `Chassis: ${frame.name} + ${back.name}`,
       `Compute: ${soc.name} · ${mem.label} · ${cool.name} (${computed.thermalHeadroomPct}% thermal headroom)`,
@@ -905,6 +908,34 @@ export function App() {
         </>
       )}
 
+      <div className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium">
+        <span className="text-slate-700 dark:text-slate-200">Currency</span>
+        <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-900">
+          {CURRENCY_LIST.map((c) => {
+            const active = currency === c.code;
+            return (
+              <button
+                key={c.code}
+                type="button"
+                onClick={() => {
+                  soundEngine.playSelect();
+                  setCurrency(c.code);
+                }}
+                aria-pressed={active}
+                title={`Switch prices to ${c.label}`}
+                className={`rounded-md px-2 py-0.5 font-mono-tech text-[11px] font-bold transition ${
+                  active
+                    ? 'bg-[#0f62fe] text-white shadow-2xs dark:bg-sky-500 dark:text-slate-950'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {c.symbol}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <button
         type="button"
         onClick={() => {
@@ -1197,7 +1228,7 @@ export function App() {
         className={`absolute bottom-1.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono-tech text-[10px] leading-tight shadow-sm backdrop-blur-md transition active:scale-95 md:hidden ${pillSurface}`}
       >
         <span className="font-bold text-slate-900 dark:text-white">
-          ${computed.estimatedRetailUsd}
+          {formatRetail(computed.estimatedRetailUsd)}
         </span>
         <span className="opacity-35">·</span>
         <span className="font-semibold opacity-85">{computed.bodyThicknessMm}mm</span>
@@ -1223,7 +1254,7 @@ export function App() {
       }}
       className="absolute top-2.5 right-2.5 z-20 hidden items-center gap-2 rounded-full border border-slate-300/90 bg-white/92 px-3 py-1.5 font-mono-tech text-[11px] font-semibold text-slate-800 shadow-md backdrop-blur-md transition hover:border-[#0f62fe] md:flex lg:hidden dark:border-slate-700 dark:bg-[#111822]/92 dark:text-slate-100"
     >
-      <span className="font-bold">${computed.estimatedRetailUsd}</span>
+      <span className="font-bold">{formatRetail(computed.estimatedRetailUsd)}</span>
       <span className="text-slate-300 dark:text-slate-600">·</span>
       <span>{computed.totalWeightG}g</span>
       <span className="text-slate-300 dark:text-slate-600">·</span>
@@ -1557,6 +1588,17 @@ export function App() {
             }`}
           >
             <Undo2 className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            onClick={() => {
+              soundEngine.playSelect();
+              cycleCurrency();
+            }}
+            title={`Currency: ${currencyMeta.label} (Click to switch £ / € / $)`}
+            className="hidden items-center justify-center rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono-tech text-xs font-bold text-slate-700 shadow-2xs transition hover:border-[#0f62fe] hover:text-[#0f62fe] lg:inline-flex dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-sky-300"
+          >
+            {currencyMeta.symbol}
           </button>
 
           <button

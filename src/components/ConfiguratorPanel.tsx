@@ -62,6 +62,7 @@ import {
   GlyphStyleId,
   PhoneConfig,
 } from '../types';
+import { useCurrency } from '../utils/currency';
 import { ComponentSoundKind, soundEngine } from '../utils/soundEngine';
 import { StudioFinishPicker } from './StudioFinishPicker';
 
@@ -138,17 +139,17 @@ const EDGE_PROFILES: { id: EdgeProfile; label: string; sub: string }[] = [
   { id: 'contoured', label: 'Contoured', sub: 'Soft grip' },
 ];
 
-const CUTOUT_OPTIONS: { id: FrontCameraCutout; label: string; sub: string }[] = [
-  { id: 'punch-hole', label: 'Punch-Hole', sub: '$0 · Dot' },
-  { id: 'dynamic-pill', label: 'Dynamic Pill', sub: `+$${FACE_ID_BOM_COST} · Face ID` },
-  { id: 'under-display', label: 'Under-Glass', sub: '+$16 · Hidden' },
+const CUTOUT_OPTIONS: { id: FrontCameraCutout; label: string; costUsd: number; suffix: string }[] = [
+  { id: 'punch-hole', label: 'Punch-Hole', costUsd: 0, suffix: 'Dot' },
+  { id: 'dynamic-pill', label: 'Dynamic Pill', costUsd: FACE_ID_BOM_COST, suffix: 'Face ID' },
+  { id: 'under-display', label: 'Under-Glass', costUsd: 16, suffix: 'Hidden' },
 ];
 
-const CAMERA_LAYOUTS: { id: CameraLayoutStyle; label: string; costBadge?: string }[] = [
+const CAMERA_LAYOUTS: { id: CameraLayoutStyle; label: string; costUsd?: number }[] = [
   { id: 'corner-matrix', label: 'Corner Matrix' },
   { id: 'vertical-pill', label: 'Vertical' },
   { id: 'pill-visor', label: 'Pill Visor' },
-  { id: 'rear-screen', label: 'Rear Screen', costBadge: `+$${REAR_SCREEN_SPEC.bomCost}` },
+  { id: 'rear-screen', label: 'Rear Screen', costUsd: REAR_SCREEN_SPEC.bomCost },
   { id: 'circular-deco', label: 'Circular' },
   { id: 'frameless-rings', label: 'Frameless' },
 ];
@@ -478,6 +479,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
     onUpdateConfig(patch);
   };
 
+  const { formatPrice, formatDelta } = useCurrency();
   const currentTabMeta = SANDBOX_TABS.find((t) => t.id === activeTab) ?? SANDBOX_TABS[0];
   const activeSize = findById(DISPLAY_SIZES, config.displaySizeId);
   const activeSoc = findById(SOCS, config.socId);
@@ -658,7 +660,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                         {fr.shortName}
                       </div>
                       <div className="mt-0.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                        ${scaledCost}
+                        {formatPrice(scaledCost)}
                       </div>
                       <div className="font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
                         {scaledWeight}g · {fr.wallMm}mm
@@ -774,9 +776,9 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                       }`}
                     >
                       <span>{ly.label}</span>
-                      {ly.costBadge && (
+                      {ly.costUsd && (
                         <span className="font-mono-tech text-[8.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          {ly.costBadge}
+                          {formatDelta(ly.costUsd)}
                         </span>
                       )}
                     </button>
@@ -850,14 +852,11 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {MAIN_CAM_LABELS[cam.id] ?? cam.name}
                         </span>
                         <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          ${cam.bomCost}
+                          {formatPrice(cam.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
                         {cam.sensorSize}
-                      </div>
-                      <div className="truncate font-mono-tech text-[9px] text-slate-400 dark:text-slate-500">
-                        Z {cam.zHeightMm}mm · {cam.weightG}g
                       </div>
                     </button>
                   );
@@ -885,7 +884,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {UW_CAM_LABELS[uw.id] ?? uw.name}
                         </span>
                         <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          {uw.bomCost === 0 ? '$0' : `+$${uw.bomCost}`}
+                          {formatDelta(uw.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
@@ -917,13 +916,13 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {TELE_CAM_LABELS[tele.id] ?? tele.name}
                         </span>
                         <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          {tele.bomCost === 0 ? '$0' : `+$${tele.bomCost}`}
+                          {formatDelta(tele.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
                         {tele.bomCost === 0
                           ? 'Digital crop'
-                          : `${tele.zoomLabel} · ${tele.isPeriscope ? 'Folded' : 'Direct'} · Z ${tele.zHeightMm}mm`}
+                          : `${tele.zoomLabel} · ${tele.isPeriscope ? 'Folded' : 'Direct'}`}
                       </div>
                     </button>
                   );
@@ -951,16 +950,11 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {EXTRA_CAM_LABELS[ex.id] ?? ex.name}
                         </span>
                         <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          {ex.bomCost === 0 ? '$0' : `+$${ex.bomCost}`}
+                          {formatDelta(ex.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
                         {ex.roleLabel}
-                        {ex.score === 0 && ex.bomCost > 0
-                          ? ' · +0 Optics'
-                          : ex.score > 0
-                            ? ` · +${ex.score} Optics`
-                            : ''}
                       </div>
                     </button>
                   );
@@ -973,7 +967,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<Radar className="h-3.5 w-3.5 text-indigo-500" />}
                   label="LiDAR"
-                  meta={`+$${CAMERA_AUX_SENSORS.lidar.bomCost}`}
+                  meta={formatDelta(CAMERA_AUX_SENSORS.lidar.bomCost)}
                   checked={config.hasLidarScanner}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
@@ -983,7 +977,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<Crosshair className="h-3.5 w-3.5 text-rose-500" />}
                   label="Laser AF"
-                  meta={`+$${CAMERA_AUX_SENSORS.laserAf.bomCost}`}
+                  meta={formatDelta(CAMERA_AUX_SENSORS.laserAf.bomCost)}
                   checked={config.hasLaserAutofocus}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
@@ -993,7 +987,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<Thermometer className="h-3.5 w-3.5 text-amber-500" />}
                   label="IR Temp"
-                  meta={`+$${CAMERA_AUX_SENSORS.tempSensor.bomCost}`}
+                  meta={formatDelta(CAMERA_AUX_SENSORS.tempSensor.bomCost)}
                   checked={config.hasTempSensor}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('optics');
@@ -1042,7 +1036,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                             {SOC_SHORT[soc.id] ?? soc.name}
                           </span>
                           <span className="shrink-0 font-mono-tech text-[9.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                            ${soc.bomCost}
+                            {formatPrice(soc.bomCost)}
                           </span>
                         </div>
                         <div className="mt-0.5 truncate font-mono-tech text-[8.5px] text-slate-500 dark:text-slate-400">
@@ -1075,7 +1069,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {mem.label}
                         </span>
                         <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          ${mem.bomCost}
+                          {formatPrice(mem.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
@@ -1111,7 +1105,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {cool.shortName}
                         </span>
                         <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          ${cool.bomCost}
+                          {formatPrice(cool.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
@@ -1209,7 +1203,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                         {wOpt.watts === 0 ? 'Wired' : `${wOpt.watts}W Qi`}
                       </div>
                       <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                        {wOpt.bomCost === 0 ? '$0' : `+$${wOpt.bomCost}`}
+                        {formatDelta(wOpt.bomCost)}
                       </div>
                     </button>
                   );
@@ -1218,7 +1212,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
               <div className="mt-2">
                 <QuickToggleRow
                   icon={<Magnet className="h-3.5 w-3.5 text-sky-500" />}
-                  label={`MagSafe / Qi2 Magnet Ring (+$${MAGSAFE_RING_SPEC.bomCost})`}
+                  label={`MagSafe / Qi2 Magnet Ring (${formatDelta(MAGSAFE_RING_SPEC.bomCost)})`}
                   sub={`N52 ring · +${MAGSAFE_RING_SPEC.thicknessMm}mm · +${MAGSAFE_RING_SPEC.weightG}g`}
                   checked={config.hasMagSafe}
                   onChange={(checked) => {
@@ -1257,7 +1251,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {panel.shortName}
                         </span>
                         <span className="shrink-0 font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          ${panel.bomCost}
+                          {formatPrice(panel.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
@@ -1294,7 +1288,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                         {c.label}
                       </div>
                       <div className="truncate font-mono-tech text-[8.5px] text-slate-500 dark:text-slate-400">
-                        {c.sub}
+                        {formatDelta(c.costUsd)} · {c.suffix}
                       </div>
                     </button>
                   );
@@ -1319,7 +1313,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<ScanFace className="h-3.5 w-3.5 text-[#0f62fe] dark:text-sky-400" />}
                   label="3D Face ID"
-                  meta={`+$${FACE_ID_BOM_COST} · Dynamic Pill`}
+                  meta={`${formatDelta(FACE_ID_BOM_COST)} · Dynamic Pill`}
                   checked={hasFaceId}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('glass');
@@ -1331,7 +1325,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<Fingerprint className="h-3.5 w-3.5 text-cyan-500" />}
                   label="Ultrasonic FP"
-                  meta={activePanel.type === 'LCD' ? 'OLED only' : '+$11 · Under-glass'}
+                  meta={activePanel.type === 'LCD' ? 'OLED only' : `${formatDelta(11)} · Under-glass`}
                   checked={config.hasUltrasonicFp}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
@@ -1404,7 +1398,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {bm.shortName}
                         </span>
                         <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          ${bm.bomCost}
+                          {formatPrice(bm.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
@@ -1485,7 +1479,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {gs.name}
                         </span>
                         <span className="font-mono-tech text-[9.5px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          {gs.bomCost === 0 ? '$0' : `+$${gs.bomCost}`}
+                          {formatDelta(gs.bomCost)}
                         </span>
                       </div>
                     </button>
@@ -1564,7 +1558,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                           {hap.id === 'z-axis' ? 'Z-Axis Coin' : 'X-Axis Flagship'}
                         </span>
                         <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                          ${hap.bomCost}
+                          {formatPrice(hap.bomCost)}
                         </span>
                       </div>
                       <div className="mt-0.5 font-mono-tech text-[9px] text-slate-500 dark:text-slate-400">
@@ -1595,7 +1589,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                         {spk.id === 'mono' ? 'Mono' : spk.id === 'hybrid-stereo' ? 'Stereo' : 'Dual Front'}
                       </div>
                       <div className="font-mono-tech text-[9.5px] text-slate-500 dark:text-slate-400">
-                        ${spk.bomCost}
+                        {formatPrice(spk.bomCost)}
                       </div>
                     </button>
                   );
@@ -1620,7 +1614,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                         {usb.speedLabel}
                       </span>
                       <span className="font-mono-tech text-[10px] font-bold text-[#0f62fe] dark:text-sky-400">
-                        ${usb.bomCost}
+                        {formatPrice(usb.bomCost)}
                       </span>
                     </button>
                   );
@@ -1633,7 +1627,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<Headphones className="h-3.5 w-3.5 text-rose-500" />}
                   label="3.5mm"
-                  meta="+$4"
+                  meta={formatDelta(4)}
                   checked={config.hasHeadphoneJack}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
@@ -1643,7 +1637,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<HardDrive className="h-3.5 w-3.5 text-violet-500" />}
                   label="microSD"
-                  meta="+$4"
+                  meta={formatDelta(4)}
                   checked={config.hasMicroSd}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');
@@ -1653,7 +1647,7 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 <CompactToggleCard
                   icon={<Radio className="h-3.5 w-3.5 text-emerald-500" />}
                   label="Sat SOS"
-                  meta="+$14"
+                  meta={formatDelta(14)}
                   checked={config.hasSatelliteSos}
                   onChange={(checked) => {
                     soundEngine.playComponentSwap('io');

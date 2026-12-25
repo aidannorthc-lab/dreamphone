@@ -153,7 +153,7 @@ export const DISPLAY_PANELS: DisplayPanelOption[] = [
     type: 'OLED',
     refreshRate: '1–144 Hz',
     brightnessNits: 4500,
-    bomCost: 132,
+    bomCost: 108,
     stackMm: 0.92,
     bezelSideMm: 0.72,
     bezelTopMm: 0.78,

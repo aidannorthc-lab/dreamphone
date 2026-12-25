@@ -24,6 +24,7 @@ import {
   getAmazonUkBuyUrl,
 } from '../data/realPhones';
 import { ComputedPhone, PhoneConfig } from '../types';
+import { useCurrency } from '../utils/currency';
 import { soundEngine } from '../utils/soundEngine';
 import { RadarScoreChart } from './RadarScoreChart';
 
@@ -40,6 +41,7 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
   computed,
   onComplete,
 }) => {
+  const { formatRetail } = useCurrency();
   const [progress, setProgress] = useState(0);
   const [scanIndex, setScanIndex] = useState(0);
 
@@ -99,7 +101,7 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
     },
     {
       label: 'Computing spec similarity & price delta',
-      meta: `${displaySize.inches}" · ${config.targetBatteryMah.toLocaleString()} mAh · ~$${computed.estimatedRetailUsd}`,
+      meta: `${displaySize.inches}" · ${config.targetBatteryMah.toLocaleString()} mAh · ~${formatRetail(computed.estimatedRetailUsd)}`,
     },
   ];
 
@@ -209,6 +211,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
     () => findClosestRealPhones(config, computed, 4),
     [config, computed]
   );
+  const { formatRetail } = useCurrency();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [pngFeedback, setPngFeedback] = useState(false);
   const touchStartYRef = React.useRef<number | null>(null);
@@ -315,7 +318,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                   {activeIndex === 0 ? '#1 Best Match' : `#${activeIndex + 1} Close Match`}
                 </span>
                 <span className="font-mono-tech text-[11px] text-slate-500 dark:text-slate-400">
-                  {featured.phone.brand} · {featured.phone.year} · ${featured.phone.priceUsd}
+                  {featured.phone.brand} · {featured.phone.year} · {formatRetail(featured.phone.priceUsd)}
                 </span>
               </div>
               <h3 className="mt-1.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
@@ -374,8 +377,8 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
               <CompactComparePill
                 icon={<DollarSign className="h-3 w-3 text-amber-500 dark:text-amber-400" />}
                 title="Price"
-                mine={`$${computed.estimatedRetailUsd}`}
-                theirs={`$${featured.phone.priceUsd}`}
+                mine={formatRetail(computed.estimatedRetailUsd)}
+                theirs={formatRetail(featured.phone.priceUsd)}
               />
             </div>
           </div>
@@ -459,7 +462,7 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
                     {item.phone.name}
                   </div>
                   <div className="mt-0.5 font-mono-tech text-[10px] text-slate-500 dark:text-slate-400">
-                    {item.phone.screenInches}" · {item.phone.batteryMah}mAh · ${item.phone.priceUsd}
+                    {item.phone.screenInches}" · {item.phone.batteryMah}mAh · {formatRetail(item.phone.priceUsd)}
                   </div>
                 </button>
               );

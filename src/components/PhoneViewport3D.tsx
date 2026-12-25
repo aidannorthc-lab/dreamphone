@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { COLORWAYS } from '../data/components';
+import { useCurrency } from '../utils/currency';
 import { soundEngine } from '../utils/soundEngine';
 import {
   CameraPreset,
@@ -985,6 +986,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   }, [exportTriggerRef, handleExportSnapshot]);
 
   // Seat reflective studio tabletop closely beneath the phone's lower edge so OLED & Glyph reflections shine vividly
+  const { formatPrice, formatRetail } = useCurrency();
   const floorY = 0.75 - computed.bodyHeightMm * 0.05 - 0.42;
   const errorWarnings = computed.warnings.filter((w) => w.severity === 'error');
 
@@ -1058,7 +1060,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
             <div>
               <div className="text-[9px] uppercase text-slate-400">BOM</div>
               <div className="font-semibold text-slate-800 dark:text-slate-200">
-                ${inspectedPart.bomCost}
+                {formatPrice(inspectedPart.bomCost)}
               </div>
             </div>
             <div>
@@ -1215,76 +1217,86 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
 
       {/* BOTTOM FLOATING STACK: GUIDED LIVE TELEMETRY PILL OR SANDBOX CONTROL DOCK (hidden in compact mobile split view so 3D phone is 100% unobstructed!) */}
       {!hideHud && !isCompactViewport && showGuidedTelemetry && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1.5">
+        <div className="pointer-events-none safe-bottom absolute bottom-2.5 left-1/2 z-20 flex w-[calc(100%-1rem)] -translate-x-1/2 flex-col items-center gap-1.5 md:bottom-3 md:w-auto md:max-w-[calc(100%-1.5rem)]">
           {errorWarnings.length > 0 && (
-            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-rose-400/55 bg-rose-600/95 px-3.5 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-rose-400/55 bg-rose-600/95 px-3 py-0.5 text-[10.5px] font-semibold text-white shadow-lg backdrop-blur-md md:px-3.5 md:py-1 md:text-[11px]">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>{errorWarnings[0].title}: {errorWarnings[0].detail}</span>
+              <span className="truncate">{errorWarnings[0].title}: {errorWarnings[0].detail}</span>
             </div>
           )}
           <div
-            className={`pointer-events-auto flex flex-wrap items-center justify-center gap-3.5 rounded-2xl border px-4 py-2 shadow-lg backdrop-blur-md ${
+            className={`pointer-events-auto flex w-full flex-nowrap items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 shadow-lg backdrop-blur-md md:w-auto md:flex-wrap md:justify-center md:gap-3.5 md:rounded-2xl md:px-4 md:py-2 ${
               isDarkStage
                 ? 'border-slate-700/85 bg-[#111824]/92 text-slate-100'
                 : 'border-slate-300/85 bg-white/92 text-slate-900 dark:border-slate-700/85 dark:bg-[#131a23]/92 dark:text-slate-100'
             }`}
           >
             <div className="flex flex-col">
-              <span className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
-                Est. Retail
+              <span className="font-mono-tech text-[7.5px] uppercase tracking-wider text-slate-400 md:text-[9px]">
+                Retail
               </span>
-              <span className="font-mono-tech text-sm font-bold leading-tight">
-                ${computed.estimatedRetailUsd}
+              <span className="font-mono-tech text-[11.5px] font-bold leading-tight md:text-sm">
+                {formatRetail(computed.estimatedRetailUsd)}
               </span>
             </div>
 
-            <div className={`h-6 w-px ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
+            <div className={`h-5 w-px md:h-6 ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
 
             <div className="flex flex-col">
-              <span className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
-                Thickness
+              <span className="font-mono-tech text-[7.5px] uppercase tracking-wider text-slate-400 md:text-[9px]">
+                Thick
               </span>
-              <span className="font-mono-tech text-sm font-bold leading-tight">
+              <span className="font-mono-tech text-[11.5px] font-bold leading-tight whitespace-nowrap md:text-sm">
                 {computed.bodyThicknessMm}mm
                 {computed.cameraBumpMm > 0 && (
-                  <span className="ml-1 text-[10px] font-medium text-slate-400">
+                  <span className="ml-0.5 text-[9px] font-medium text-slate-400 md:ml-1 md:text-[10px]">
                     +{computed.cameraBumpMm}
                   </span>
                 )}
               </span>
             </div>
 
-            <div className={`h-6 w-px ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
+            <div className={`h-5 w-px md:h-6 ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
 
             <div className="flex flex-col">
-              <span className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+              <span className="font-mono-tech text-[7.5px] uppercase tracking-wider text-slate-400 md:text-[9px]">
                 Weight
               </span>
-              <span className="font-mono-tech text-sm font-bold leading-tight">
+              <span className="font-mono-tech text-[11.5px] font-bold leading-tight md:text-sm">
                 {computed.totalWeightG}g
               </span>
             </div>
 
-            <div className={`h-6 w-px ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
+            <div className={`h-5 w-px md:h-6 ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
 
             <div className="flex flex-col">
-              <span className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
-                Est. SoT
+              <span className="font-mono-tech text-[7.5px] uppercase tracking-wider text-slate-400 md:text-[9px]">
+                SoT
               </span>
-              <span className="font-mono-tech text-sm font-bold leading-tight">
+              <span className="font-mono-tech text-[11.5px] font-bold leading-tight md:text-sm">
                 {computed.estimatedSotHours}h
               </span>
             </div>
 
-            <div className={`h-6 w-px ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
+            <div className={`h-5 w-px md:h-6 ${isDarkStage ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`} />
 
             {computed.isFeasible ? (
-              <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-semibold text-emerald-600 ring-1 ring-emerald-500/25 dark:text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5" /> FEASIBLE
+              <span
+                title="Build Feasible"
+                className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono-tech text-[9.5px] font-semibold text-emerald-600 ring-1 ring-emerald-500/25 md:px-2.5 md:py-1 md:text-[10px] dark:text-emerald-400"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">FEASIBLE</span>
+                <span className="md:hidden">OK</span>
               </span>
             ) : (
-              <span className="flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-1 font-mono-tech text-[10px] font-semibold text-rose-600 ring-1 ring-rose-500/25 dark:text-rose-400">
-                <AlertTriangle className="h-3.5 w-3.5" /> CONFLICT
+              <span
+                title="Hardware Conflict"
+                className="flex shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 py-0.5 font-mono-tech text-[9.5px] font-semibold text-rose-600 ring-1 ring-rose-500/25 md:px-2.5 md:py-1 md:text-[10px] dark:text-rose-400"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">CONFLICT</span>
+                <span className="md:hidden">FIX</span>
               </span>
             )}
           </div>

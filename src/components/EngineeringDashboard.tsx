@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ComputedPhone, PhoneConfig } from '../types';
+import { useCurrency } from '../utils/currency';
 import { RadarScoreChart } from './RadarScoreChart';
 
 interface EngineeringDashboardProps {
@@ -26,6 +27,7 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
   onOpenMatcher,
   hideHeader = false,
 }) => {
+  const { formatPrice, formatRetail } = useCurrency();
   const [hoveredBomLabel, setHoveredBomLabel] = useState<string | null>(null);
   const noticesRef = useRef<HTMLDivElement>(null);
 
@@ -99,10 +101,10 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
               Est. Retail
             </div>
             <div className="mt-0.5 font-mono-tech text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              ${computed.estimatedRetailUsd}
+              {formatRetail(computed.estimatedRetailUsd)}
             </div>
             <div className="mt-1 inline-flex items-center rounded bg-slate-200/70 px-1.5 py-0.5 font-mono-tech text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              BOM ${computed.bomCostUsd}
+              BOM {formatPrice(computed.bomCostUsd)}
             </div>
           </div>
 
@@ -225,7 +227,7 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
         <div className="rounded-xl border border-slate-200/90 p-3 dark:border-slate-800">
           <div className="mb-2 flex items-center justify-between font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <span>BOM Breakdown</span>
-            <span className="text-slate-800 dark:text-slate-200">${computed.bomCostUsd}</span>
+            <span className="text-slate-800 dark:text-slate-200">{formatPrice(computed.bomCostUsd)}</span>
           </div>
           <div className="flex h-2.5 w-full gap-px overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             {computed.costBreakdown.map((item) => {
@@ -234,7 +236,7 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
               return (
                 <div
                   key={item.label}
-                  title={`${item.label}: $${item.cost} (${Math.round(pct)}%)`}
+                  title={`${item.label}: ${formatPrice(item.cost)} (${Math.round(pct)}%)`}
                   onMouseEnter={() => setHoveredBomLabel(item.label)}
                   onMouseLeave={() => setHoveredBomLabel(null)}
                   style={{ width: `${pct}%`, backgroundColor: item.color }}
@@ -268,7 +270,7 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
                   <div className="flex items-center gap-1.5 font-mono-tech">
                     <span className="text-[9.5px] text-slate-400">{pct}%</span>
                     <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      ${item.cost}
+                      {formatPrice(item.cost)}
                     </span>
                   </div>
                 </div>
