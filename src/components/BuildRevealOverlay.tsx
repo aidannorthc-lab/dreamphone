@@ -29,20 +29,21 @@ import { ComputedPhone, PhoneConfig } from '../types';
 import { useCurrency } from '../utils/currency';
 import { copyOrShareBuildLink, generateDefaultPhoneName } from '../utils/savedPhones';
 import { soundEngine } from '../utils/soundEngine';
-import { useSheetDrag } from '../utils/useSheetDrag';
 import { RadarScoreChart } from './RadarScoreChart';
 
 interface BuildScannerOverlayProps {
   config: PhoneConfig;
   computed: ComputedPhone;
+  durationMs?: number;
   onComplete: () => void;
 }
 
-const SCAN_DURATION_MS = 1850;
+const DEFAULT_SCAN_DURATION_MS = 1550;
 
 export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
   config,
   computed,
+  durationMs = DEFAULT_SCAN_DURATION_MS,
   onComplete,
 }) => {
   const { formatRetail } = useCurrency();
@@ -58,15 +59,15 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
     const tick = (now: number) => {
       if (start === null) start = now;
       const elapsed = Math.max(0, now - start);
-      const pct = Math.min(1, elapsed / SCAN_DURATION_MS);
+      const pct = Math.min(1, elapsed / durationMs);
       setProgress(pct);
 
-      const phoneStep = Math.max(0, Math.floor(elapsed / 70));
+      const phoneStep = Math.max(0, Math.floor(elapsed / 60));
       setScanIndex(phoneStep % Math.max(1, REAL_PHONES.length));
 
       // Subtle rising audio blips across the scan
-      const audioStep = Math.floor(pct * 6);
-      if (audioStep > lastTickStep && audioStep < 6) {
+      const audioStep = Math.floor(pct * 5);
+      if (audioStep > lastTickStep && audioStep < 5) {
         lastTickStep = audioStep;
         soundEngine.playScanTick(pct);
       }
@@ -82,7 +83,7 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [onComplete]);
+  }, [onComplete, durationMs]);
 
   const stageIndex = progress < 0.34 ? 0 : progress < 0.72 ? 1 : 2;
   const safeScanIdx =
@@ -190,13 +191,13 @@ export const BuildScannerOverlay: React.FC<BuildScannerOverlayProps> = ({
   );
 };
 
-export type RevealSheetState = 'expanded' | 'half' | 'collapsed';
-
 interface BuildRevealOverlayProps {
   config: PhoneConfig;
   computed: ComputedPhone;
-  sheetState?: RevealSheetState;
-  onChangeSheetState?: (next: RevealSheetState) => void;
+  isCollapsed?: boolean;
+  onSetCollapsed?: (collapsed: boolean) => void;
+  onHeaderPointerDown?: (e: React.PointerEvent) => void;
+  didDragRef?: React.MutableRefObject<boolean>;
   savedCount: number;
   onSavePhone: (customName?: string) => void;
   onOpenSavedPhones: () => void;
@@ -209,8 +210,10 @@ interface BuildRevealOverlayProps {
 export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   config,
   computed,
-  sheetState = 'expanded',
-  onChangeSheetState,
+  isCollapsed = false,
+  onSetCollapsed,
+  onHeaderPointerDown,
+  didDragRef,
   savedCount,
   onSavePhone,
   onOpenSavedPhones,
@@ -229,29 +232,8 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
   const [phoneName, setPhoneName] = useState('');
   const [justSaved, setJustSaved] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const bodyTouchStartYRef = React.useRef<number | null>(null);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const defaultNamePlaceholder = useMemo(() => generateDefaultPhoneName(config), [config]);
-
-  const { dragOffsetY, didDragRef, onPointerDown: handleHeaderPointerDown } = useSheetDrag({
-    enabled: Boolean(onChangeSheetState),
-    minOffset: sheetState === 'collapsed' ? -28 : -16,
-    maxOffset: sheetState === 'collapsed' ? 8 : 32,
-    onRelease: (dy) => {
-      if (!onChangeSheetState) return;
-      if (dy > 26) {
-        soundEngine.playDropdown(false);
-        if (sheetState === 'expanded') {
-          onChangeSheetState(dy > 130 ? 'collapsed' : 'half');
-        } else if (sheetState === 'half') {
-          onChangeSheetState('collapsed');
-        }
-      } else if (dy < -26) {
-        soundEngine.playDropdown(true);
-        onChangeSheetState('expanded');
-      }
-    },
-  });
 
   if (results.length === 0) return null;
 
@@ -285,71 +267,22 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
     }
   };
 
-  const handleBodyTouchStart = (clientY: number) => {
-    bodyTouchStartYRef.current = clientY;
-  };
-  const handleBodyTouchEnd = (clientY: number) => {
-    if (bodyTouchStartYRef.current === null || !onChangeSheetState) return;
-    const dy = clientY - bodyTouchStartYRef.current;
-    bodyTouchStartYRef.current = null;
-    const atTop = (scrollContainerRef.current?.scrollTop ?? 0) <= 4;
-    if (dy > 44 && atTop) {
-      soundEngine.playDropdown(false);
-      if (sheetState === 'expanded') {
-        onChangeSheetState(dy > 140 ? 'collapsed' : 'half');
-      } else if (sheetState === 'half') {
-        onChangeSheetState('collapsed');
-      }
-    } else if (dy < -44 && sheetState !== 'expanded') {
-      soundEngine.playDropdown(true);
-      onChangeSheetState('expanded');
-    }
-  };
-
-  const isCollapsed = sheetState === 'collapsed';
-
   return (
-    <aside
-      style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
-      className="flex h-full w-full flex-col border-t border-slate-200 bg-white shadow-2xl transition-transform duration-150 md:transform-none md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]"
-    >
-      {/* Docked Draggable Top Bar (remains visible at bottom when dragged down to full-screen 3D!) */}
+    <aside className="flex h-full w-full flex-col border-t border-slate-200 bg-white shadow-2xl md:border-t-0 md:border-l dark:border-slate-800 dark:bg-[#0f1621]">
+      {/* Docked Draggable Top Bar (NO grab tab — remains visible at bottom when dragged down to full-screen 3D!) */}
       <div
-        onPointerDown={handleHeaderPointerDown}
+        onPointerDown={onHeaderPointerDown}
         onClick={() => {
-          if (didDragRef.current || !onChangeSheetState) return;
+          if (didDragRef?.current || !onSetCollapsed) return;
           if (isCollapsed) {
             soundEngine.playDropdown(true);
-            onChangeSheetState('expanded');
+            onSetCollapsed(false);
           }
         }}
-        className={`shrink-0 touch-none select-none border-b border-slate-200/80 bg-white px-4 pt-1.5 pb-2 md:touch-auto md:px-5 md:pt-3.5 md:pb-2.5 dark:border-slate-800 dark:bg-[#0f1621] ${
-          isCollapsed ? 'cursor-pointer' : ''
+        className={`shrink-0 touch-none select-none border-b border-slate-200/80 bg-white px-4 py-2.5 md:touch-auto md:px-5 md:py-3 dark:border-slate-800 dark:bg-[#0f1621] ${
+          isCollapsed ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing md:cursor-default'
         }`}
       >
-        {/* Mobile Grab-Handle Pill */}
-        {onChangeSheetState && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (didDragRef.current) return;
-              soundEngine.playDropdown(isCollapsed);
-              onChangeSheetState(
-                isCollapsed ? 'expanded' : sheetState === 'expanded' ? 'half' : 'collapsed'
-              );
-            }}
-            aria-label={
-              isCollapsed
-                ? 'Swipe up or tap to restore Closest Match menu'
-                : 'Drag down to shrink or collapse Closest Match menu'
-            }
-            className="mx-auto mb-1.5 flex w-16 cursor-grab items-center justify-center py-0.5 active:cursor-grabbing md:hidden"
-          >
-            <span className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-700" />
-          </button>
-        )}
-
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#0f62fe]/12 text-[#0f62fe] dark:bg-sky-500/15 dark:text-sky-400">
@@ -369,11 +302,11 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              if (didDragRef.current) return;
+              if (didDragRef?.current) return;
               soundEngine.playDropdown(false);
               onEditSteps();
             }}
-            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono-tech text-[10.5px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono-tech text-[10.5px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             ← Edit
           </button>
@@ -383,8 +316,6 @@ export const BuildRevealOverlay: React.FC<BuildRevealOverlayProps> = ({
       {/* Scrollable Reveal Content */}
       <div
         ref={scrollContainerRef}
-        onTouchStart={(e) => handleBodyTouchStart(e.touches[0].clientY)}
-        onTouchEnd={(e) => handleBodyTouchEnd(e.changedTouches[0].clientY)}
         className="thin-scroll flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-4 sm:space-y-3.5 sm:p-5"
       >
         {/* Featured Match Hero */}

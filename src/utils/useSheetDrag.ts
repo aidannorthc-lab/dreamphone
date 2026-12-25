@@ -1,32 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-interface UseSheetDragOptions {
+interface UseLiveSheetDragOptions {
   enabled: boolean;
-  /** Clamp range for visual rubber-band offset during drag */
-  minOffset?: number;
-  maxOffset?: number;
-  /** Called with total vertical delta (px) on pointer release */
-  onRelease: (dy: number) => void;
+  isCollapsed: boolean;
+  /** Maximum downward travel in px (expandedHeight - collapsedHeight) */
+  maxTravelPx: number;
+  /** Called on release when the sheet should snap UP (false) or DOWN (true) */
+  onSnap: (collapsed: boolean) => void;
 }
 
 /**
- * Reliable window-level pointer drag hook for mobile bottom-sheet headers.
- * Attaches `pointermove` / `pointerup` / `pointercancel` on `window` upon
- * `pointerdown` so dragging past the ~54px header strip never drops the gesture.
+ * Full 1:1 live-tracking pointer drag hook for mobile bottom sheets.
+ * Tracks vertical movement smoothly across the entire window (`0..maxTravelPx`),
+ * then snaps cleanly either UP (`collapsed = false`) or DOWN (`collapsed = true`) on release.
  */
-export function useSheetDrag({
+export function useLiveSheetDrag({
   enabled,
-  minOffset = -28,
-  maxOffset = 28,
-  onRelease,
-}: UseSheetDragOptions) {
-  const [dragOffsetY, setDragOffsetY] = useState(0);
+  isCollapsed,
+  maxTravelPx,
+  onSnap,
+}: UseLiveSheetDragOptions) {
+  const [dragTranslateY, setDragTranslateY] = useState<number | null>(null);
   const startYRef = useRef<number | null>(null);
+  const startTranslateRef = useRef<number>(0);
+  const lastTranslateRef = useRef<number>(0);
   const didDragRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
 
-  const onReleaseRef = useRef(onRelease);
-  onReleaseRef.current = onRelease;
+  const onSnapRef = useRef(onSnap);
+  onSnapRef.current = onSnap;
+  const isCollapsedRef = useRef(isCollapsed);
+  isCollapsedRef.current = isCollapsed;
+  const maxTravelRef = useRef(maxTravelPx);
+  maxTravelRef.current = maxTravelPx;
 
   useEffect(() => {
     return () => {
@@ -37,37 +43,66 @@ export function useSheetDrag({
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!enabled) return;
-      // Only track primary mouse button or touch/pen
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
       cleanupRef.current?.();
+      const maxT = Math.max(1, maxTravelRef.current);
+      const baseT = isCollapsedRef.current ? maxT : 0;
+
       startYRef.current = e.clientY;
+      startTranslateRef.current = baseT;
+      lastTranslateRef.current = baseT;
       didDragRef.current = false;
 
       const handleMove = (ev: PointerEvent) => {
         if (startYRef.current === null) return;
         const dy = ev.clientY - startYRef.current;
-        if (Math.abs(dy) > 8) didDragRef.current = true;
-        const clamped = Math.max(minOffset, Math.min(maxOffset, dy * 0.42));
-        setDragOffsetY(clamped);
+        if (Math.abs(dy) > 6) {
+          didDragRef.current = true;
+        }
+        if (!didDragRef.current) return;
+        const nextT = Math.max(0, Math.min(maxT, startTranslateRef.current + dy));
+        lastTranslateRef.current = nextT;
+        setDragTranslateY(nextT);
       };
 
       const finish = (ev?: PointerEvent) => {
         const startY = startYRef.current;
+        const wasDragging = didDragRef.current;
         startYRef.current = null;
-        setDragOffsetY(0);
         window.removeEventListener('pointermove', handleMove);
         window.removeEventListener('pointerup', handleUp);
         window.removeEventListener('pointercancel', handleCancel);
         cleanupRef.current = null;
 
-        if (ev && startY !== null) {
-          onReleaseRef.current(ev.clientY - startY);
+        setDragTranslateY(null);
+
+        if (wasDragging && ev && startY !== null) {
+          const dy = ev.clientY - startY;
+          const finalT = Math.max(0, Math.min(maxT, startTranslateRef.current + dy));
+          const startedCollapsed = isCollapsedRef.current;
+
+          let nextCollapsed = startedCollapsed;
+          if (!startedCollapsed) {
+            // Snap DOWN if dragged past 36px down or past 42% of travel
+            if (dy > 36 || finalT > maxT * 0.42) {
+              nextCollapsed = true;
+            }
+          } else {
+            // Snap UP if dragged past 36px up or past 58% of travel
+            if (dy < -36 || finalT < maxT * 0.58) {
+              nextCollapsed = false;
+            }
+          }
+
+          if (nextCollapsed !== startedCollapsed) {
+            onSnapRef.current(nextCollapsed);
+          }
         }
-        // Reset didDrag slightly after click phase so accidental clicks after a drag are suppressed
+
         window.setTimeout(() => {
           didDragRef.current = false;
-        }, 60);
+        }, 70);
       };
 
       const handleUp = (ev: PointerEvent) => finish(ev);
@@ -82,11 +117,19 @@ export function useSheetDrag({
         window.removeEventListener('pointercancel', handleCancel);
       };
     },
-    [enabled, minOffset, maxOffset]
+    [enabled]
   );
 
+  const isDragging = dragTranslateY !== null;
+  const currentTranslateY = isDragging
+    ? dragTranslateY
+    : isCollapsed
+      ? Math.max(0, maxTravelPx)
+      : 0;
+
   return {
-    dragOffsetY,
+    currentTranslateY,
+    isDragging,
     didDragRef,
     onPointerDown,
   };

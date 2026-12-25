@@ -34,10 +34,10 @@ import {
 import {
   BuildRevealOverlay,
   BuildScannerOverlay,
-  RevealSheetState,
 } from './components/BuildRevealOverlay';
 import { SavedPhonesModal } from './components/SavedPhonesModal';
 import { CURRENCY_LIST, useCurrency } from './utils/currency';
+import { useLiveSheetDrag } from './utils/useSheetDrag';
 import {
   SavedPhoneEntry,
   copyOrShareBuildLink,
@@ -137,7 +137,12 @@ export function App() {
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
   const [isMobile3DFullscreen, setIsMobile3DFullscreen] = useState<boolean>(false);
   const [isMobileSpecsOpen, setIsMobileSpecsOpen] = useState<boolean>(false);
-  const [revealSheetState, setRevealSheetState] = useState<RevealSheetState>('expanded');
+  const [isRevealCollapsed, setIsRevealCollapsed] = useState<boolean>(false);
+  const [matchReturnMode, setMatchReturnMode] = useState<AppMode>('build');
+  const [matchScanCount, setMatchScanCount] = useState<number>(0);
+  const [viewportHeight, setViewportHeight] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 844
+  );
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState<boolean>(false);
   const canBrowserFullscreen =
@@ -177,14 +182,20 @@ export function App() {
     const update = () => {
       setIsPhonePortrait(mqPhone.matches);
       setIsMobileGpu(mqGpu.matches);
-      if (!mqPhone.matches) setIsMobile3DFullscreen(false);
+      setViewportHeight(window.innerHeight);
+      if (!mqPhone.matches) {
+        setIsMobile3DFullscreen(false);
+        setIsRevealCollapsed(false);
+      }
     };
     update();
     mqPhone.addEventListener('change', update);
     mqGpu.addEventListener('change', update);
+    window.addEventListener('resize', update);
     return () => {
       mqPhone.removeEventListener('change', update);
       mqGpu.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
     };
   }, []);
 
@@ -253,7 +264,7 @@ export function App() {
   const fullscreenHistoryPushedRef = useRef<boolean>(false);
   const isRevealMode = mode === 'build' && buildPhase === 'reveal';
   const isSheetDockedFullscreen = isRevealMode
-    ? revealSheetState === 'collapsed'
+    ? isRevealCollapsed
     : isMobile3DFullscreen;
 
   const syncFullscreenHistory = useCallback((enteringFullscreen: boolean) => {
@@ -283,34 +294,35 @@ export function App() {
     [syncFullscreenHistory]
   );
 
-  const handleChangeRevealSheetState = useCallback(
-    (next: RevealSheetState) => {
-      setRevealSheetState(next);
-      syncFullscreenHistory(next === 'collapsed');
+  const handleSetRevealCollapsed = useCallback(
+    (collapsed: boolean) => {
+      soundEngine.playModeSwitch();
+      setIsRevealCollapsed(collapsed);
+      syncFullscreenHistory(collapsed);
     },
     [syncFullscreenHistory]
   );
 
   const handleToggleMobileFullscreen = useCallback(() => {
     if (isRevealMode) {
+      const next = !isRevealCollapsed;
       soundEngine.playModeSwitch();
-      const next: RevealSheetState = revealSheetState === 'collapsed' ? 'expanded' : 'collapsed';
-      setRevealSheetState(next);
-      syncFullscreenHistory(next === 'collapsed');
+      setIsRevealCollapsed(next);
+      syncFullscreenHistory(next);
       return;
     }
     const next = !isMobile3DFullscreen;
     soundEngine.playModeSwitch();
     setIsMobile3DFullscreen(next);
     syncFullscreenHistory(next);
-  }, [isRevealMode, revealSheetState, isMobile3DFullscreen, syncFullscreenHistory]);
+  }, [isRevealMode, isRevealCollapsed, isMobile3DFullscreen, syncFullscreenHistory]);
 
   useEffect(() => {
     const onPopState = () => {
-      if (isRevealMode && revealSheetState === 'collapsed') {
+      if (isRevealMode && isRevealCollapsed) {
         fullscreenHistoryPushedRef.current = false;
         soundEngine.playModeSwitch();
-        setRevealSheetState('expanded');
+        setIsRevealCollapsed(false);
       } else if (isMobile3DFullscreen) {
         fullscreenHistoryPushedRef.current = false;
         soundEngine.playModeSwitch();
@@ -319,7 +331,7 @@ export function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [isRevealMode, revealSheetState, isMobile3DFullscreen]);
+  }, [isRevealMode, isRevealCollapsed, isMobile3DFullscreen]);
 
   // Close mobile specs drawer on Escape
   useEffect(() => {
@@ -498,21 +510,33 @@ export function App() {
     [applyBuildStepFraming]
   );
 
+  const handleOpenClosestMatch = useCallback(
+    (origin?: AppMode) => {
+      setMatchReturnMode(origin ?? mode);
+      setMatchScanCount((c) => c + 1);
+      setExplode(0);
+      setIsExplodeOpen(false);
+      setIsMobile3DFullscreen(false);
+      setIsRevealCollapsed(false);
+      setIsMobileSpecsOpen(false);
+      setIsMatcherOpen(false);
+      setRenderMode('realistic');
+      setXray(0);
+      setShowDimensions(false);
+      setCameraPreset('iso-rear');
+      setPresetTick((t) => t + 1);
+      setMode('build');
+      setBuildPhase('scanning');
+    },
+    [mode]
+  );
+
   const handleFinishBuild = useCallback(() => {
-    setExplode(0);
-    setIsExplodeOpen(false);
-    setIsMobile3DFullscreen(false);
-    setIsMobileSpecsOpen(false);
-    setRenderMode('realistic');
-    setXray(0);
-    setShowDimensions(false);
-    setCameraPreset('iso-rear');
-    setPresetTick((t) => t + 1);
-    setBuildPhase('scanning');
-  }, []);
+    handleOpenClosestMatch('build');
+  }, [handleOpenClosestMatch]);
 
   const handleScanComplete = useCallback(() => {
-    setRevealSheetState('expanded');
+    setIsRevealCollapsed(false);
     setBuildPhase('reveal');
   }, []);
 
@@ -919,6 +943,42 @@ export function App() {
     () => computed.warnings.filter((w) => w.severity === 'error').length,
     [computed.warnings]
   );
+  // Live 1:1 mobile bottom-sheet drag state (both Builder/Sandbox & Closest Match share identical UP/DOWN drag & snap physics!)
+  const configExpandedPx = Math.round(viewportHeight * 0.45);
+  const configCollapsedPx = 46;
+  const configMaxTravelPx = Math.max(120, configExpandedPx - configCollapsedPx);
+  const configSheetDrag = useLiveSheetDrag({
+    enabled: isPhonePortrait && showViewportToolbar,
+    isCollapsed: isMobile3DFullscreen,
+    maxTravelPx: configMaxTravelPx,
+    onSnap: handleSetMobileSheetCollapsed,
+  });
+
+  const revealExpandedPx = Math.round(viewportHeight * 0.85);
+  const revealCollapsedPx = 48;
+  const revealMaxTravelPx = Math.max(200, revealExpandedPx - revealCollapsedPx);
+  const revealSheetDrag = useLiveSheetDrag({
+    enabled: isPhonePortrait && isRevealMode,
+    isCollapsed: isRevealCollapsed,
+    maxTravelPx: revealMaxTravelPx,
+    onSnap: handleSetRevealCollapsed,
+  });
+
+  const configVisibleSheetPx = isPhonePortrait
+    ? Math.max(0, configExpandedPx - configSheetDrag.currentTranslateY)
+    : 0;
+  const revealVisibleSheetPx = isPhonePortrait
+    ? Math.min(viewportHeight * 0.52, Math.max(0, revealExpandedPx - revealSheetDrag.currentTranslateY))
+    : 0;
+  const mobileBottomInsetPx =
+    !isPhonePortrait
+      ? 0
+      : isRevealMode
+        ? revealVisibleSheetPx
+        : showViewportToolbar
+          ? configVisibleSheetPx
+          : 0;
+
   const isCompactSplitViewport = isPhonePortrait && showViewportToolbar;
 
   // Shared ⋯ Overflow Menu Dropdown Content (used on both mobile floating top bar & tablet header)
@@ -1305,12 +1365,12 @@ export function App() {
           </div>
         )}
 
-        {/* Match % Pill */}
+        {/* Match % Pill — opens the exact same draggable/minimisable Closest Match sheet every time! */}
         <button
           type="button"
           onClick={() => {
-            soundEngine.playDropdown(true);
-            setIsMatcherOpen(true);
+            soundEngine.playModeSwitch();
+            handleOpenClosestMatch();
           }}
           aria-label="Find Closest Real-World Smartphone Match"
           className={`pointer-events-auto flex shrink-0 items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 font-mono-tech text-[10px] font-bold text-[#0f62fe] shadow-sm backdrop-blur-md transition active:scale-95 dark:text-sky-300 ${pillSurface}`}
@@ -1349,7 +1409,9 @@ export function App() {
 
     return (
       <div
-        className={`absolute top-1/2 right-2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border py-2 shadow-lg backdrop-blur-md md:hidden ${pillSurface}`}
+        className={`absolute right-2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full border py-2 shadow-lg backdrop-blur-md transition-[top] duration-300 md:hidden ${
+          isMobile3DFullscreen ? 'top-[46%]' : 'top-[28%]'
+        } ${pillSurface}`}
       >
         <span className="font-mono-tech text-[9px] font-bold leading-none text-[#0f62fe] dark:text-sky-400">
           {Math.round(explode * 100)}%
@@ -1377,39 +1439,52 @@ export function App() {
     );
   };
 
-  // Slim Floating Cost · Thickness · Weight Pill at Bottom-Center of Mobile 3D Stage (stays visible in docked fullscreen too!)
-  const renderMobileFloatingTelemetryPill = () => {
-    const showOnReveal = isRevealMode && revealSheetState !== 'expanded';
-    if (!showViewportToolbar && !showOnReveal) return null;
+  // Draggable Spec Pillbox + Tiny Grey Up/Down Chevron attached directly above the mobile sheet top edge (moves 1:1 with sheet!)
+  const renderAttachedMobilePillHandle = (
+    collapsed: boolean,
+    onPointerDown: (e: React.PointerEvent) => void,
+    didDragRef: React.MutableRefObject<boolean>
+  ) => {
     const isDarkStage = isDark && renderMode === 'realistic';
     const pillSurface = isDarkStage
-      ? 'border-slate-700/80 bg-[#101723]/78 text-slate-100'
-      : 'border-white/70 bg-white/80 text-slate-800 dark:border-slate-700/80 dark:bg-[#101723]/82 dark:text-slate-100';
+      ? 'border-slate-700/80 bg-[#101723]/82 text-slate-100'
+      : 'border-white/75 bg-white/85 text-slate-800 dark:border-slate-700/80 dark:bg-[#101723]/84 dark:text-slate-100';
 
     return (
-      <button
-        type="button"
-        onClick={() => {
-          soundEngine.playDropdown(true);
-          setIsMobileSpecsOpen(true);
-        }}
-        aria-label="Open Full Engineering Readout and 5-Axis Radar Chart"
-        className={`absolute bottom-1.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono-tech text-[10px] leading-tight shadow-sm backdrop-blur-md transition active:scale-95 md:hidden ${pillSurface}`}
+      <div
+        onPointerDown={onPointerDown}
+        className="pointer-events-auto absolute bottom-full inset-x-0 flex cursor-grab touch-none select-none flex-col items-center pt-5 pb-1.5 active:cursor-grabbing md:hidden"
       >
-        <span className="font-bold text-slate-900 dark:text-white">
-          {formatRetail(computed.estimatedRetailUsd)}
-        </span>
-        <span className="opacity-35">·</span>
-        <span className="font-semibold opacity-85">{computed.bodyThicknessMm}mm</span>
-        <span className="opacity-35">·</span>
-        <span className="font-semibold opacity-85">{computed.totalWeightG}g</span>
-        {!computed.isFeasible && (
-          <span className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[9.5px] font-bold text-rose-600 dark:text-rose-400">
-            <AlertTriangle className="h-2.5 w-2.5" />
-            <span>{errorWarningCount}</span>
-          </span>
+        {collapsed ? (
+          <ChevronUp className="mb-0.5 h-3 w-3 text-slate-400/90 dark:text-slate-500" />
+        ) : (
+          <ChevronDown className="mb-0.5 h-3 w-3 text-slate-400/90 dark:text-slate-500" />
         )}
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (didDragRef.current) return;
+            soundEngine.playDropdown(true);
+            setIsMobileSpecsOpen(true);
+          }}
+          aria-label="Open Full Engineering Readout or drag to resize menu"
+          className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono-tech text-[10px] leading-tight shadow-sm backdrop-blur-md transition active:scale-95 ${pillSurface}`}
+        >
+          <span className="font-bold text-slate-900 dark:text-white">
+            {formatRetail(computed.estimatedRetailUsd)}
+          </span>
+          <span className="opacity-35">·</span>
+          <span className="font-semibold opacity-85">{computed.bodyThicknessMm}mm</span>
+          <span className="opacity-35">·</span>
+          <span className="font-semibold opacity-85">{computed.totalWeightG}g</span>
+          {!computed.isFeasible && (
+            <span className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[9.5px] font-bold text-rose-600 dark:text-rose-400">
+              <AlertTriangle className="h-2.5 w-2.5" />
+              <span>{errorWarningCount}</span>
+            </span>
+          )}
+        </button>
+      </div>
     );
   };
 
@@ -1720,8 +1795,8 @@ export function App() {
 
           <button
             onClick={() => {
-              soundEngine.playDropdown(true);
-              setIsMatcherOpen(true);
+              soundEngine.playModeSwitch();
+              handleOpenClosestMatch();
             }}
             title="Find Closest Real-World Smartphone Match"
             className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-[#0f62fe] hover:text-[#0f62fe] sm:px-2 sm:py-1.5 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:text-sky-300"
@@ -1866,20 +1941,14 @@ export function App() {
         <main
           className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${
             buildPhase === 'steps'
-              ? 'flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[365px_minmax(0,1fr)] xl:grid-cols-[395px_minmax(0,1fr)]'
-              : buildPhase === 'reveal'
-                ? 'flex flex-col md:grid md:grid-cols-1'
-                : 'grid grid-cols-1'
+              ? 'block md:grid md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[365px_minmax(0,1fr)] xl:grid-cols-[395px_minmax(0,1fr)]'
+              : 'grid grid-cols-1'
           }`}
         >
-          {/* Interactive 3D Stage (flex-1 above docked/open bottom sheet on mobile, full canvas on desktop!) */}
+          {/* Interactive 3D Stage (Full-height on mobile with zero-resize camera viewOffset so sheet drags 1:1 at 60fps!) */}
           <section
-            className={`relative min-h-0 min-w-0 overflow-hidden ${
-              buildPhase === 'steps'
-                ? 'order-1 flex-1 md:order-2 md:h-auto'
-                : buildPhase === 'reveal'
-                  ? 'order-1 flex-1 md:h-full md:w-full'
-                  : 'h-full w-full flex-1'
+            className={`relative h-full w-full min-h-0 min-w-0 overflow-hidden ${
+              buildPhase === 'steps' ? 'md:order-2' : ''
             }`}
           >
             <PhoneViewport3D
@@ -1904,6 +1973,7 @@ export function App() {
               }
               showGuidedTelemetry={buildPhase === 'steps'}
               isCompactViewport={isCompactSplitViewport}
+              mobileBottomInsetPx={mobileBottomInsetPx}
               isMobileGpu={isMobileGpu}
               exportTriggerRef={viewportExportRef}
               onSnapshotSaved={handleSnapshotSaved}
@@ -1922,8 +1992,6 @@ export function App() {
             />
 
             {buildPhase === 'steps' && renderMobileVerticalExplodeSlider()}
-            {(buildPhase === 'steps' || buildPhase === 'reveal') &&
-              renderMobileFloatingTelemetryPill()}
             {buildPhase === 'steps' && renderTabletSpecsButton()}
 
             {buildPhase === 'start' && (
@@ -1940,78 +2008,116 @@ export function App() {
               <BuildScannerOverlay
                 config={config}
                 computed={computed}
+                durationMs={matchScanCount <= 1 ? 1550 : 650}
                 onComplete={handleScanComplete}
               />
             )}
           </section>
 
-          {/* Guided Step Wizard (45% Open / 52px Docked Top Bar on Mobile, Left Column on Tablet/Desktop) */}
+          {/* Guided Step Wizard (1:1 Live-Draggable Bottom Sheet on Mobile, Left Column on Tablet/Desktop) */}
           {buildPhase === 'steps' && (
             <div
-              className={`${
-                isMobile3DFullscreen
-                  ? 'order-2 h-[54px] shrink-0 md:order-1 md:h-auto'
-                  : 'order-2 h-[45%] shrink-0 md:order-1 md:h-auto'
-              } safe-bottom min-h-0 min-w-0 overflow-hidden border-t border-slate-200/90 md:border-t-0 md:pb-0 dark:border-slate-800`}
+              style={
+                isPhonePortrait
+                  ? {
+                      height: `${configExpandedPx}px`,
+                      transform: `translateY(${configSheetDrag.currentTranslateY}px)`,
+                    }
+                  : undefined
+              }
+              className={`safe-bottom absolute inset-x-0 bottom-0 z-20 min-h-0 min-w-0 md:static md:z-auto md:order-1 md:h-auto md:transform-none md:pb-0 ${
+                configSheetDrag.isDragging
+                  ? 'transition-none'
+                  : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+              }`}
             >
-              <GuidedBuilderPanel
-                stepIndex={buildStep}
-                config={config}
-                computed={computed}
-                isMobileCollapsed={isMobile3DFullscreen}
-                onSetMobileCollapsed={handleSetMobileSheetCollapsed}
-                onSelectStep={handleSelectBuildStep}
-                onUpdateConfig={handleUpdateConfig}
-                onFinishBuild={handleFinishBuild}
-                onBackToStart={() => {
-                  setBuildPhase('start');
-                  setIsMobile3DFullscreen(false);
-                  setRenderMode('realistic');
-                  setXray(0);
-                  setExplode(0);
-                  setShowDimensions(false);
-                  setCameraPreset('iso-rear');
-                  setPresetTick((t) => t + 1);
-                }}
-              />
+              {renderAttachedMobilePillHandle(
+                isMobile3DFullscreen,
+                configSheetDrag.onPointerDown,
+                configSheetDrag.didDragRef
+              )}
+              <div className="h-full w-full overflow-hidden border-t border-slate-200/90 md:border-t-0 dark:border-slate-800">
+                <GuidedBuilderPanel
+                  stepIndex={buildStep}
+                  config={config}
+                  computed={computed}
+                  isMobileCollapsed={isMobile3DFullscreen}
+                  onSetMobileCollapsed={handleSetMobileSheetCollapsed}
+                  onHeaderPointerDown={configSheetDrag.onPointerDown}
+                  didDragRef={configSheetDrag.didDragRef}
+                  onSelectStep={handleSelectBuildStep}
+                  onUpdateConfig={handleUpdateConfig}
+                  onFinishBuild={handleFinishBuild}
+                  onBackToStart={() => {
+                    setBuildPhase('start');
+                    setIsMobile3DFullscreen(false);
+                    setRenderMode('realistic');
+                    setXray(0);
+                    setExplode(0);
+                    setShowDimensions(false);
+                    setCameraPreset('iso-rear');
+                    setPresetTick((t) => t + 1);
+                  }}
+                />
+              </div>
             </div>
           )}
 
-          {/* Unified Draggable Closest Match Sheet: 86% Expanded / 45% Half / 56px Docked Top Bar (Full-Screen 3D)! */}
+          {/* Unified 1:1 Live-Draggable Closest Match Sheet (Works identically on 1st & all successive attempts!) */}
           {buildPhase === 'reveal' && (
             <div
-              className={`safe-bottom pointer-events-auto order-2 z-20 shrink-0 overflow-hidden rounded-t-3xl shadow-2xl md:absolute md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:rounded-2xl md:pb-0 lg:w-[510px] xl:w-[540px] ${
-                revealSheetState === 'expanded'
-                  ? 'h-[86%]'
-                  : revealSheetState === 'half'
-                    ? 'h-[45%]'
-                    : 'h-[56px]'
+              style={
+                isPhonePortrait
+                  ? {
+                      height: `${revealExpandedPx}px`,
+                      transform: `translateY(${revealSheetDrag.currentTranslateY}px)`,
+                    }
+                  : undefined
+              }
+              className={`safe-bottom pointer-events-auto absolute inset-x-0 bottom-0 z-20 md:inset-y-3 md:right-3 md:left-auto md:h-auto md:w-[440px] md:transform-none md:pb-0 lg:w-[510px] xl:w-[540px] ${
+                revealSheetDrag.isDragging
+                  ? 'transition-none'
+                  : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
               }`}
             >
-              <BuildRevealOverlay
-                config={config}
-                computed={computed}
-                sheetState={revealSheetState}
-                onChangeSheetState={handleChangeRevealSheetState}
-                savedCount={savedPhones.length}
-                onSavePhone={handleSaveCurrentPhone}
-                onOpenSavedPhones={() => setIsSavedPhonesOpen(true)}
-                onTweakInSandbox={handleTweakInSandbox}
-                onBuildAnother={handleStartFreshBuild}
-                onEditSteps={() => {
-                  setRevealSheetState('expanded');
-                  setBuildPhase('steps');
-                  applyBuildStepFraming(buildStep);
-                }}
-                onExportPng={() => viewportExportRef.current?.()}
-              />
+              {renderAttachedMobilePillHandle(
+                isRevealCollapsed,
+                revealSheetDrag.onPointerDown,
+                revealSheetDrag.didDragRef
+              )}
+              <div className="h-full w-full overflow-hidden rounded-t-3xl shadow-2xl md:rounded-2xl">
+                <BuildRevealOverlay
+                  config={config}
+                  computed={computed}
+                  isCollapsed={isRevealCollapsed}
+                  onSetCollapsed={handleSetRevealCollapsed}
+                  onHeaderPointerDown={revealSheetDrag.onPointerDown}
+                  didDragRef={revealSheetDrag.didDragRef}
+                  savedCount={savedPhones.length}
+                  onSavePhone={handleSaveCurrentPhone}
+                  onOpenSavedPhones={() => setIsSavedPhonesOpen(true)}
+                  onTweakInSandbox={handleTweakInSandbox}
+                  onBuildAnother={handleStartFreshBuild}
+                  onEditSteps={() => {
+                    setIsRevealCollapsed(false);
+                    if (matchReturnMode === 'sandbox') {
+                      setMode('sandbox');
+                      setBuildPhase('steps');
+                    } else {
+                      setBuildPhase('steps');
+                      applyBuildStepFraming(buildStep);
+                    }
+                  }}
+                  onExportPng={() => viewportExportRef.current?.()}
+                />
+              </div>
             </div>
           )}
         </main>
       ) : (
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[315px_minmax(0,1fr)_305px] xl:grid-cols-[335px_minmax(0,1fr)_320px]">
-          {/* Interactive 3D CAD / Studio Viewport (flex-1 above docked/open bottom sheet on mobile, Center on Desktop) */}
-          <section className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden md:order-2 md:h-auto">
+        <main className="relative block min-h-0 min-w-0 flex-1 overflow-hidden md:grid md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[315px_minmax(0,1fr)_305px] xl:grid-cols-[335px_minmax(0,1fr)_320px]">
+          {/* Interactive 3D CAD / Studio Viewport (Full-height on mobile with zero-resize camera viewOffset!) */}
+          <section className="relative h-full w-full min-h-0 min-w-0 overflow-hidden md:order-2">
             <PhoneViewport3D
               config={config}
               computed={computed}
@@ -2026,6 +2132,7 @@ export function App() {
               selectedPartId={selectedPartId}
               hoveredPartId={hoveredPartId}
               isCompactViewport={isCompactSplitViewport}
+              mobileBottomInsetPx={mobileBottomInsetPx}
               isMobileGpu={isMobileGpu}
               exportTriggerRef={viewportExportRef}
               onSnapshotSaved={handleSnapshotSaved}
@@ -2044,31 +2151,48 @@ export function App() {
             />
 
             {renderMobileVerticalExplodeSlider()}
-            {renderMobileFloatingTelemetryPill()}
             {renderTabletSpecsButton()}
           </section>
 
-          {/* Hardware Configurator (45% Open / 54px Docked Top Bar on Mobile, Left on Tablet/Desktop) */}
+          {/* Hardware Configurator (1:1 Live-Draggable Bottom Sheet on Mobile, Left on Tablet/Desktop) */}
           <div
-            className={`${
-              isMobile3DFullscreen
-                ? 'order-2 h-[54px] shrink-0 md:order-1 md:h-auto'
-                : 'order-2 h-[45%] shrink-0 md:order-1 md:h-auto'
-            } safe-bottom min-h-0 min-w-0 overflow-hidden border-t border-slate-200/90 md:border-t-0 md:pb-0 dark:border-slate-800`}
+            style={
+              isPhonePortrait
+                ? {
+                    height: `${configExpandedPx}px`,
+                    transform: `translateY(${configSheetDrag.currentTranslateY}px)`,
+                  }
+                : undefined
+            }
+            className={`safe-bottom absolute inset-x-0 bottom-0 z-20 min-h-0 min-w-0 md:static md:z-auto md:order-1 md:h-auto md:transform-none md:pb-0 ${
+              configSheetDrag.isDragging
+                ? 'transition-none'
+                : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+            }`}
           >
-            <ConfiguratorPanel
-              config={config}
-              computed={computed}
-              activeTab={activeTab}
-              isMobileCollapsed={isMobile3DFullscreen}
-              onSetMobileCollapsed={handleSetMobileSheetCollapsed}
-              onTabChange={(t) => {
-                soundEngine.playDropdown(true);
-                setActiveTab(t);
-              }}
-              onUpdateConfig={handleUpdateConfig}
-              onApplyPreset={handleApplyPreset}
-            />
+            {renderAttachedMobilePillHandle(
+              isMobile3DFullscreen,
+              configSheetDrag.onPointerDown,
+              configSheetDrag.didDragRef
+            )}
+            <div className="h-full w-full overflow-hidden border-t border-slate-200/90 md:border-t-0 dark:border-slate-800">
+              <ConfiguratorPanel
+                config={config}
+                computed={computed}
+                activeTab={activeTab}
+                isMobileCollapsed={isMobile3DFullscreen}
+                onSetMobileCollapsed={handleSetMobileSheetCollapsed}
+                onHeaderPointerDown={configSheetDrag.onPointerDown}
+                didDragRef={configSheetDrag.didDragRef}
+                onTabChange={(t) => {
+                  soundEngine.playDropdown(true);
+                  setActiveTab(t);
+                }}
+                onUpdateConfig={handleUpdateConfig}
+                onApplyPreset={handleApplyPreset}
+                onFindClosestMatch={() => handleOpenClosestMatch('sandbox')}
+              />
+            </div>
           </div>
 
           {/* Right: Engineering Telemetry (Desktop lg+ column) */}
@@ -2077,8 +2201,8 @@ export function App() {
               config={config}
               computed={computed}
               onOpenMatcher={() => {
-                soundEngine.playDropdown(true);
-                setIsMatcherOpen(true);
+                soundEngine.playModeSwitch();
+                handleOpenClosestMatch('sandbox');
               }}
             />
           </div>
@@ -2121,8 +2245,8 @@ export function App() {
                 hideHeader
                 onOpenMatcher={() => {
                   setIsMobileSpecsOpen(false);
-                  soundEngine.playDropdown(true);
-                  setIsMatcherOpen(true);
+                  soundEngine.playModeSwitch();
+                  handleOpenClosestMatch();
                 }}
               />
             </div>

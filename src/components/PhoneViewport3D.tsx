@@ -56,6 +56,8 @@ interface PhoneViewport3DProps {
   showGuidedTelemetry?: boolean;
   /** Compact split-screen mobile viewport: auto-adjusts camera distance & hides bottom docks */
   isCompactViewport?: boolean;
+  /** Visible mobile bottom-sheet height (px) — smoothly shifts & scales camera frustum with zero WebGL resize */
+  mobileBottomInsetPx?: number;
   /** Adaptive mobile WebGL tier (512px reflector, 1024px shadows, 1.5x DPR cap) */
   isMobileGpu?: boolean;
   /** Exposes the high-res PNG exporter to external UI buttons (e.g. Top Bar & Reveal screen) */
@@ -222,6 +224,7 @@ const CameraRig: React.FC<{
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   cancelAnimRef: React.MutableRefObject<(() => void) | null>;
   onAnimatingChange: (animating: boolean) => void;
+  mobileBottomInsetPx?: number;
 }> = ({
   preset,
   presetTick,
@@ -229,11 +232,15 @@ const CameraRig: React.FC<{
   controlsRef,
   cancelAnimRef,
   onAnimatingChange,
+  mobileBottomInsetPx = 0,
 }) => {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const targetPos = useRef(new THREE.Vector3(...PRESET_POSITIONS['iso-rear']));
   const originTarget = useRef(new THREE.Vector3(0, 0, 0));
   const animating = useRef(false);
+  const smoothedInsetRef = useRef<number>(mobileBottomInsetPx);
+  const appliedInsetRef = useRef<number>(-1);
+  const lastSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   useEffect(() => {
     cancelAnimRef.current = () => {
@@ -261,16 +268,54 @@ const CameraRig: React.FC<{
   }, [preset, presetTick, distanceScale, onAnimatingChange]);
 
   useFrame((_, delta) => {
-    if (!animating.current) return;
-    const step = 1 - Math.exp(-7 * delta);
-    camera.position.lerp(targetPos.current, step);
-    if (controlsRef.current) {
-      controlsRef.current.target.lerp(originTarget.current, step);
-      controlsRef.current.update();
+    if (animating.current) {
+      const step = 1 - Math.exp(-7 * delta);
+      camera.position.lerp(targetPos.current, step);
+      if (controlsRef.current) {
+        controlsRef.current.target.lerp(originTarget.current, step);
+        controlsRef.current.update();
+      }
+      if (camera.position.distanceTo(targetPos.current) < 0.08) {
+        animating.current = false;
+        onAnimatingChange(false);
+      }
     }
-    if (camera.position.distanceTo(targetPos.current) < 0.08) {
-      animating.current = false;
-      onAnimatingChange(false);
+
+    // Smoothly frame the 3D phone centered above the mobile bottom sheet using PerspectiveCamera viewOffset (0 WebGL buffer reallocs!)
+    const persp = camera as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera && size.width > 0 && size.height > 0) {
+      const targetInset = Math.max(0, Math.min(size.height * 0.62, mobileBottomInsetPx));
+      const lerpAlpha = 1 - Math.exp(-18 * delta);
+      smoothedInsetRef.current =
+        Math.abs(targetInset - smoothedInsetRef.current) < 0.35
+          ? targetInset
+          : smoothedInsetRef.current + (targetInset - smoothedInsetRef.current) * lerpAlpha;
+
+      const sizeChanged =
+        lastSizeRef.current.w !== size.width || lastSizeRef.current.h !== size.height;
+      if (sizeChanged || Math.abs(smoothedInsetRef.current - appliedInsetRef.current) > 0.2) {
+        lastSizeRef.current = { w: size.width, h: size.height };
+        appliedInsetRef.current = smoothedInsetRef.current;
+
+        if (smoothedInsetRef.current > 0.5) {
+          const visH = Math.max(220, size.height - smoothedInsetRef.current);
+          const targetZoom = Math.max(0.54, Math.min(1, (visH / size.height) * 0.98));
+          persp.zoom = targetZoom;
+          persp.setViewOffset(
+            size.width,
+            size.height,
+            0,
+            smoothedInsetRef.current * 0.46,
+            size.width,
+            size.height
+          );
+          persp.updateProjectionMatrix();
+        } else {
+          persp.zoom = 1;
+          persp.clearViewOffset();
+          persp.updateProjectionMatrix();
+        }
+      }
     }
   });
 
@@ -834,6 +879,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   hideHud = false,
   showGuidedTelemetry = false,
   isCompactViewport = false,
+  mobileBottomInsetPx = 0,
   isMobileGpu = false,
   exportTriggerRef,
   onSnapshotSaved,
@@ -1118,6 +1164,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           controlsRef={controlsRef}
           cancelAnimRef={cancelAnimRef}
           onAnimatingChange={setIsPresetAnimating}
+          mobileBottomInsetPx={mobileBottomInsetPx}
         />
 
         {/* Lighting setup: Technical 3-point + metal fill in CAD; Reflective Infinity-Cove Stage in Studio */}
