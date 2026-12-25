@@ -63,6 +63,7 @@ import {
   PhoneConfig,
 } from '../types';
 import { ComponentSoundKind, soundEngine } from '../utils/soundEngine';
+import { StudioFinishPicker } from './StudioFinishPicker';
 
 export interface GuidedStepMeta {
   index: number;
@@ -250,6 +251,10 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
   const activePanel = findById(DISPLAY_PANELS, config.displayPanelId);
   const activeMainCam = findById(MAIN_CAMERAS, config.mainCameraId);
   const activeBackMat = findById(BACK_MATERIALS, config.backMaterialId);
+  const activeColorway = findById(COLORWAYS, config.colorwayId);
+  const currentBackHex = config.customBackHex ?? activeColorway.backHex;
+  const currentFrameHex = config.customFrameHex ?? activeColorway.frameHex;
+  const hasCustomColor = Boolean(config.customBackHex || config.customFrameHex);
   const cameraFitConflict = computed.warnings.find((w) => w.id === 'camera-layout-conflict');
   const hasFaceId = config.frontCameraCutout === 'dynamic-pill';
   const missingBiometricUnlock = !hasFaceId && !config.hasUltrasonicFp;
@@ -1210,6 +1215,16 @@ export const GuidedBuilderPanel: React.FC<GuidedBuilderPanelProps> = ({
                   );
                 })}
               </div>
+              <StudioFinishPicker
+                currentBackHex={currentBackHex}
+                currentFrameHex={currentFrameHex}
+                hasCustomColor={hasCustomColor}
+                onChangeBackHex={(hex) => onUpdateConfig({ customBackHex: hex })}
+                onChangeFrameHex={(hex) => onUpdateConfig({ customFrameHex: hex })}
+                onResetCustom={() =>
+                  onUpdateConfig({ customBackHex: null, customFrameHex: null })
+                }
+              />
             </SectionGroup>
 
             <SectionGroup label="Rear Glyph LED Interface">

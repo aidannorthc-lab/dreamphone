@@ -63,6 +63,7 @@ import {
   PhoneConfig,
 } from '../types';
 import { ComponentSoundKind, soundEngine } from '../utils/soundEngine';
+import { StudioFinishPicker } from './StudioFinishPicker';
 
 interface ConfiguratorPanelProps {
   config: PhoneConfig;
@@ -1451,32 +1452,16 @@ export const ConfiguratorPanel: React.FC<ConfiguratorPanelProps> = ({
                 })}
               </div>
 
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
-                  <span className="flex items-center gap-1 font-mono-tech text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                    <Palette className="h-3 w-3" /> Back
-                  </span>
-                  <input
-                    type="color"
-                    aria-label="Custom Back Color"
-                    value={currentBackHex}
-                    onChange={(e) => onUpdateConfig({ customBackHex: e.target.value })}
-                    className="h-4.5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                  />
-                </label>
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-800 dark:bg-[#131b26]">
-                  <span className="flex items-center gap-1 font-mono-tech text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                    <Palette className="h-3 w-3" /> Rails
-                  </span>
-                  <input
-                    type="color"
-                    aria-label="Custom Rails Color"
-                    value={currentFrameHex}
-                    onChange={(e) => onUpdateConfig({ customFrameHex: e.target.value })}
-                    className="h-4.5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                  />
-                </label>
-              </div>
+              <StudioFinishPicker
+                currentBackHex={currentBackHex}
+                currentFrameHex={currentFrameHex}
+                hasCustomColor={hasCustomColor}
+                onChangeBackHex={(hex) => onUpdateConfig({ customBackHex: hex })}
+                onChangeFrameHex={(hex) => onUpdateConfig({ customFrameHex: hex })}
+                onResetCustom={() =>
+                  onUpdateConfig({ customBackHex: null, customFrameHex: null })
+                }
+              />
             </SectionGroup>
 
             <SectionGroup label="Rear Glyph LED Interface">

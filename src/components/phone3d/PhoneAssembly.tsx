@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { soundEngine } from '../../utils/soundEngine';
 import {
   BACK_MATERIALS,
   BATTERY_CHEMISTRIES,
@@ -58,6 +59,8 @@ interface PhoneAssemblyProps {
   assemblyStage?: number | null;
   selectedPartId: string | null;
   hoveredPartId: string | null;
+  /** On touch/mobile screens, only open part inspector on deliberate long-press (never hover or tap) */
+  isTouchInspectMode?: boolean;
   onSelectPart: (id: string | null) => void;
   onHoverPart: (id: string | null) => void;
 }
@@ -1096,10 +1099,46 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   assemblyStage = null,
   selectedPartId,
   hoveredPartId,
+  isTouchInspectMode = false,
   onSelectPart,
   onHoverPart,
 }) => {
   const isCad = renderMode === 'cad';
+
+  // Mobile/touch long-press controller: prevents component names popping up on tap, drag, or synthetic hover
+  const longPressRef = useRef<{
+    timer: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
+  const cancelLongPress = () => {
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current.timer);
+      longPressRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const onWinMove = (ev: PointerEvent) => {
+      if (!longPressRef.current) return;
+      const dist = Math.hypot(
+        ev.clientX - longPressRef.current.startX,
+        ev.clientY - longPressRef.current.startY
+      );
+      if (dist > 10) cancelLongPress();
+    };
+    const onWinEnd = () => cancelLongPress();
+    window.addEventListener('pointermove', onWinMove, { passive: true });
+    window.addEventListener('pointerup', onWinEnd, { passive: true });
+    window.addEventListener('pointercancel', onWinEnd, { passive: true });
+    return () => {
+      cancelLongPress();
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinEnd);
+      window.removeEventListener('pointercancel', onWinEnd);
+    };
+  }, []);
 
   // Progressive 3D assembly visibility flags matching the Guided Build order:
   // 0: Size & Rails | 1: +Cameras & Rear | 2: +Chipset & Cooling | 3: +Battery & Power | 4: +Screen & Unlock | 5: +Style & Glyphs | 6/null: All + I/O
@@ -1715,16 +1754,41 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
     const pd = part.box.d * MM_SCALE;
 
     const interactiveProps = {
-      onClick: (e: { stopPropagation: () => void }) => {
+      onPointerDown: (e: {
+        stopPropagation: () => void;
+        nativeEvent?: PointerEvent;
+        clientX?: number;
+        clientY?: number;
+      }) => {
+        const isTouch = isTouchInspectMode || e.nativeEvent?.pointerType === 'touch';
+        if (!isTouch) return;
+        e.stopPropagation();
+        cancelLongPress();
+        const startX = e.nativeEvent?.clientX ?? e.clientX ?? 0;
+        const startY = e.nativeEvent?.clientY ?? e.clientY ?? 0;
+        const timer = window.setTimeout(() => {
+          longPressRef.current = null;
+          soundEngine.vibrate(14);
+          onSelectPart(part.id);
+        }, 430);
+        longPressRef.current = { timer, startX, startY };
+      },
+      onPointerUp: () => {
+        cancelLongPress();
+      },
+      onClick: (e: { stopPropagation: () => void; nativeEvent?: MouseEvent & { pointerType?: string } }) => {
+        if (isTouchInspectMode || e.nativeEvent?.pointerType === 'touch') return;
         e.stopPropagation();
         onSelectPart(isSelected ? null : part.id);
       },
-      onPointerOver: (e: { stopPropagation: () => void }) => {
+      onPointerOver: (e: { stopPropagation: () => void; nativeEvent?: PointerEvent }) => {
+        if (isTouchInspectMode || e.nativeEvent?.pointerType === 'touch') return;
         e.stopPropagation();
         onHoverPart(part.id);
         document.body.style.cursor = 'pointer';
       },
-      onPointerOut: () => {
+      onPointerOut: (e: { nativeEvent?: PointerEvent }) => {
+        if (isTouchInspectMode || e.nativeEvent?.pointerType === 'touch') return;
         onHoverPart(null);
         document.body.style.cursor = 'auto';
       },

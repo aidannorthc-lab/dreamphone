@@ -44,7 +44,6 @@ import {
   BACK_MATERIALS,
   BATTERY_CHEMISTRIES,
   COOLING_OPTIONS,
-  DEFAULT_CONFIG,
   DISPLAY_PANELS,
   DISPLAY_SIZES,
   FRAMES,
@@ -54,6 +53,7 @@ import {
   TELEPHOTO_CAMERAS,
   ULTRAWIDE_CAMERAS,
   WALLPAPERS,
+  createDefaultConfig,
   findById,
 } from './data/components';
 import { findClosestRealPhones } from './data/realPhones';
@@ -78,7 +78,7 @@ const SHORTCUT_VIEWS: CameraPreset[] = [
 ];
 
 export function App() {
-  const [config, setConfig] = useState<PhoneConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<PhoneConfig>(() => createDefaultConfig());
   const [history, setHistory] = useState<PhoneConfig[]>([]);
   const [mode, setMode] = useState<AppMode>('build');
   const [buildPhase, setBuildPhase] = useState<BuildPhase>('start');
@@ -374,7 +374,7 @@ export function App() {
   }, []);
 
   const handleStartFreshBuild = useCallback(() => {
-    setConfig(DEFAULT_CONFIG);
+    setConfig(createDefaultConfig());
     setHistory([]);
     setMode('build');
     setHasStartedBuild(true);
@@ -930,7 +930,7 @@ export function App() {
         type="button"
         onClick={() => {
           setHistory((h) => [...h.slice(-29), config]);
-          setConfig(DEFAULT_CONFIG);
+          setConfig(createDefaultConfig());
           setSelectedPartId(null);
           soundEngine.playUndo();
           setIsMoreMenuOpen(false);
@@ -1162,7 +1162,7 @@ export function App() {
           setIsMobileSpecsOpen(true);
         }}
         aria-label="Open Full Engineering Readout and 5-Axis Radar Chart"
-        className={`absolute bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1 font-mono-tech text-[11px] shadow-md backdrop-blur-md transition active:scale-95 md:hidden ${pillSurface}`}
+        className={`absolute bottom-1.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono-tech text-[10px] leading-tight shadow-sm backdrop-blur-md transition active:scale-95 md:hidden ${pillSurface}`}
       >
         <span className="font-bold text-slate-900 dark:text-white">
           ${computed.estimatedRetailUsd}
@@ -1562,7 +1562,7 @@ export function App() {
           <button
             onClick={() => {
               setHistory((h) => [...h.slice(-29), config]);
-              setConfig(DEFAULT_CONFIG);
+              setConfig(createDefaultConfig());
               setSelectedPartId(null);
               soundEngine.playUndo();
             }}

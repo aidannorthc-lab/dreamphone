@@ -1172,6 +1172,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
             assemblyStage={assemblyStage}
             selectedPartId={selectedPartId}
             hoveredPartId={hoveredPartId}
+            isTouchInspectMode={isMobileGpu}
             onSelectPart={onSelectPart}
             onHoverPart={onHoverPart}
           />

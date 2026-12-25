@@ -1218,6 +1218,14 @@ export const USB_OPTIONS: UsbOption[] = [
   },
 ];
 
+export const PALE_DEFAULT_COLORWAYS = ['natural-ti', 'sky-blue', 'mint-silver'] as const;
+
+export function getRandomPaleColorwayId(): string {
+  return PALE_DEFAULT_COLORWAYS[
+    Math.floor(Math.random() * PALE_DEFAULT_COLORWAYS.length)
+  ];
+}
+
 export const DEFAULT_CONFIG: PhoneConfig = {
   displaySizeId: '6.3',
   displayPanelId: 'oled-120',
@@ -1225,7 +1233,7 @@ export const DEFAULT_CONFIG: PhoneConfig = {
   edgeProfile: 'chamfered',
   frontCameraCutout: 'punch-hole',
   frameId: 'aluminum',
-  backMaterialId: 'poly-back',
+  backMaterialId: 'victus-2',
   colorwayId: 'natural-ti',
   wallpaperId: 'titanium-wave',
   customBackHex: null,
@@ -1258,6 +1266,13 @@ export const DEFAULT_CONFIG: PhoneConfig = {
   hasUltrasonicFp: true,
   hasSatelliteSos: false,
 };
+
+export function createDefaultConfig(): PhoneConfig {
+  return {
+    ...DEFAULT_CONFIG,
+    colorwayId: getRandomPaleColorwayId(),
+  };
+}
 
 export function findById<T extends { id: string }>(list: T[], id: string): T {
   return list.find((item) => item.id === id) ?? list[0];
