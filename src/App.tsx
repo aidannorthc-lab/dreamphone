@@ -1215,8 +1215,11 @@ export function App() {
     </div>
   );
 
-  // Floating Frosted Top Controls on Mobile (< md) — replaces solid header & puts Specs button on top-left!
+  const isWelcomeScreen = mode === 'build' && buildPhase === 'start';
+
+  // Floating Frosted Top Controls on Mobile (< md) — hidden on Welcome screen until user starts!
   const renderMobileFloatingTopBar = () => {
+    if (isWelcomeScreen) return null;
     const isDarkStage = isDark && renderMode === 'realistic';
     const pillSurface = isDarkStage
       ? 'border-slate-700/80 bg-[#101723]/78 text-slate-100'
@@ -1517,7 +1520,8 @@ export function App() {
       {/* === MOBILE FLOATING TOP BAR OVER 3D STAGE (< md ONLY) === */}
       {renderMobileFloatingTopBar()}
 
-      {/* === DESKTOP & TABLET TOP HEADER (md+ ONLY) === */}
+      {/* === DESKTOP & TABLET TOP HEADER (md+ ONLY — hidden on Welcome screen until user starts!) === */}
+      {!isWelcomeScreen && (
       <header className="z-30 hidden h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 backdrop-blur-md md:flex dark:border-slate-800 dark:bg-[#10161e]/95">
         {/* Left: Brand + Desktop/Tablet Build/Sandbox + Mobile Merged CAD/Studio */}
         <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
@@ -1935,6 +1939,7 @@ export function App() {
           </div>
         </div>
       </header>
+      )}
 
       {/* === MAIN WORKSPACE: 55:45 MOBILE SPLIT / TABLET 2-COL / DESKTOP === */}
       {mode === 'build' ? (
@@ -2001,6 +2006,7 @@ export function App() {
                 onStartFresh={handleStartFreshBuild}
                 onResumeBuild={handleResumeBuild}
                 onOpenSavedPhones={() => setIsSavedPhonesOpen(true)}
+                onOpenGuide={() => setIsGuideOpen(true)}
               />
             )}
 
