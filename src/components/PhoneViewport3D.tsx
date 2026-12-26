@@ -1293,7 +1293,15 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
               <span className="font-mono-tech text-[7.5px] uppercase tracking-wider text-slate-400 md:text-[9px]">
                 Thick
               </span>
-              <span className="font-mono-tech text-[11.5px] font-bold leading-tight whitespace-nowrap md:text-sm">
+              <span
+                className={`font-mono-tech text-[11.5px] font-bold leading-tight whitespace-nowrap md:text-sm ${
+                  computed.bodyThicknessMm > 13
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : computed.bodyThicknessMm > 10
+                      ? 'text-orange-500 dark:text-orange-400'
+                      : ''
+                }`}
+              >
                 {computed.bodyThicknessMm}mm
                 {computed.cameraBumpMm > 0 && (
                   <span className="ml-0.5 text-[9px] font-medium text-slate-400 md:ml-1 md:text-[10px]">
@@ -1309,7 +1317,15 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
               <span className="font-mono-tech text-[7.5px] uppercase tracking-wider text-slate-400 md:text-[9px]">
                 Weight
               </span>
-              <span className="font-mono-tech text-[11.5px] font-bold leading-tight md:text-sm">
+              <span
+                className={`font-mono-tech text-[11.5px] font-bold leading-tight md:text-sm ${
+                  computed.totalWeightG > 250
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : computed.totalWeightG > 225
+                      ? 'text-orange-500 dark:text-orange-400'
+                      : ''
+                }`}
+              >
                 {computed.totalWeightG}g
               </span>
             </div>

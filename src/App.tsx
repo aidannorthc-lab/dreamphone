@@ -1477,9 +1477,29 @@ export function App() {
             {formatRetail(computed.estimatedRetailUsd)}
           </span>
           <span className="opacity-35">·</span>
-          <span className="font-semibold opacity-85">{computed.bodyThicknessMm}mm</span>
+          <span
+            className={`font-semibold ${
+              computed.bodyThicknessMm > 13
+                ? 'font-bold text-rose-600 dark:text-rose-400'
+                : computed.bodyThicknessMm > 10
+                  ? 'font-bold text-orange-500 dark:text-orange-400'
+                  : 'opacity-85'
+            }`}
+          >
+            {computed.bodyThicknessMm}mm
+          </span>
           <span className="opacity-35">·</span>
-          <span className="font-semibold opacity-85">{computed.totalWeightG}g</span>
+          <span
+            className={`font-semibold ${
+              computed.totalWeightG > 250
+                ? 'font-bold text-rose-600 dark:text-rose-400'
+                : computed.totalWeightG > 225
+                  ? 'font-bold text-orange-500 dark:text-orange-400'
+                  : 'opacity-85'
+            }`}
+          >
+            {computed.totalWeightG}g
+          </span>
           {!computed.isFeasible && (
             <span className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[9.5px] font-bold text-rose-600 dark:text-rose-400">
               <AlertTriangle className="h-2.5 w-2.5" />
@@ -1503,7 +1523,17 @@ export function App() {
     >
       <span className="font-bold">{formatRetail(computed.estimatedRetailUsd)}</span>
       <span className="text-slate-300 dark:text-slate-600">·</span>
-      <span>{computed.totalWeightG}g</span>
+      <span
+        className={
+          computed.totalWeightG > 250
+            ? 'font-bold text-rose-600 dark:text-rose-400'
+            : computed.totalWeightG > 225
+              ? 'font-bold text-orange-500 dark:text-orange-400'
+              : ''
+        }
+      >
+        {computed.totalWeightG}g
+      </span>
       <span className="text-slate-300 dark:text-slate-600">·</span>
       {computed.isFeasible ? (
         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />

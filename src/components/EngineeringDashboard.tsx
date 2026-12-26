@@ -112,12 +112,28 @@ export const EngineeringDashboard: React.FC<EngineeringDashboardProps> = ({
             <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Mass &amp; Profile
             </div>
-            <div className="mt-0.5 flex items-baseline gap-1 font-mono-tech text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <div
+              className={`mt-0.5 flex items-baseline gap-1 font-mono-tech text-2xl font-bold tracking-tight ${
+                computed.totalWeightG > 250
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : computed.totalWeightG > 225
+                    ? 'text-orange-500 dark:text-orange-400'
+                    : 'text-slate-900 dark:text-white'
+              }`}
+            >
               {computed.totalWeightG}
               <span className="text-xs font-normal text-slate-500">g</span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1 font-mono-tech text-[10px]">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
+              <span
+                className={`font-semibold ${
+                  computed.bodyThicknessMm > 13
+                    ? 'font-bold text-rose-600 dark:text-rose-400'
+                    : computed.bodyThicknessMm > 10
+                      ? 'font-bold text-orange-500 dark:text-orange-400'
+                      : 'text-slate-700 dark:text-slate-200'
+                }`}
+              >
                 {computed.bodyThicknessMm}mm
               </span>
               <span
