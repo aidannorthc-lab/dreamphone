@@ -37,6 +37,7 @@ interface PhoneViewport3DProps {
   config: PhoneConfig;
   computed: ComputedPhone;
   renderMode: RenderMode;
+  isHybridOverlay?: boolean;
   isDark: boolean;
   explode: number;
   xray: number;
@@ -327,28 +328,29 @@ const CameraRig: React.FC<{
  * and exposes a synchronous frame-flush helper for crisp PNG snapshot exports.
  */
 const RendererBridge: React.FC<{
-  isCad: boolean;
+  useCadBackground: boolean;
+  isHybridOverlay: boolean;
   isDark: boolean;
   studioLighting: StudioLightingPreset;
   captureRef: React.MutableRefObject<(() => HTMLCanvasElement | null) | null>;
-}> = ({ isCad, isDark, studioLighting, captureRef }) => {
+}> = ({ useCadBackground, isHybridOverlay, isDark, studioLighting, captureRef }) => {
   const { gl, scene, camera } = useThree();
 
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    if (isCad) {
-      gl.toneMappingExposure = 1.0;
+    const cfg = getStudioStageConfig(studioLighting, isDark);
+    if (useCadBackground) {
+      gl.toneMappingExposure = isHybridOverlay ? cfg.exposure : 1.0;
       gl.setClearAlpha(0);
       scene.background = null;
       scene.fog = null;
     } else {
-      const cfg = getStudioStageConfig(studioLighting, isDark);
       gl.toneMappingExposure = cfg.exposure;
       gl.setClearAlpha(1);
       scene.background = new THREE.Color(cfg.horizonHex);
       scene.fog = new THREE.Fog(cfg.horizonHex, cfg.fogNear, cfg.fogFar);
     }
-  }, [gl, scene, isCad, isDark, studioLighting]);
+  }, [gl, scene, useCadBackground, isHybridOverlay, isDark, studioLighting]);
 
   useEffect(() => {
     captureRef.current = () => {
@@ -865,6 +867,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   config,
   computed,
   renderMode,
+  isHybridOverlay = false,
   isDark,
   explode,
   xray,
@@ -932,7 +935,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   const [isPresetAnimating, setIsPresetAnimating] = useState(false);
 
   const isCad = renderMode === 'cad';
-  const isDarkStage = isDark || (!isCad && studioLighting === 'dramatic-rim');
+  const useCadBackground = isCad || isHybridOverlay;
+  const isDarkStage = isDark || (!useCadBackground && studioLighting === 'dramatic-rim');
   const stageCfg = getStudioStageConfig(studioLighting, isDark);
 
   const inspectedPart =
@@ -940,8 +944,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
     computed.parts.find((p) => p.id === hoveredPartId) ??
     null;
 
-  const bgClass = isCad ? (isDark ? 'drafting-grid-dark' : 'drafting-grid-light') : '';
-  const studioBgStyle: React.CSSProperties | undefined = isCad
+  const bgClass = useCadBackground ? (isDark ? 'drafting-grid-dark' : 'drafting-grid-light') : '';
+  const studioBgStyle: React.CSSProperties | undefined = useCadBackground
     ? undefined
     : { backgroundColor: stageCfg.horizonHex };
 
@@ -956,9 +960,9 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
       const ctx = out.getContext('2d');
       if (!ctx) return;
 
-      // In CAD mode, paint crisp drafting-paper grid behind transparent WebGL canvas.
+      // In CAD & Hybrid modes, paint crisp drafting-paper grid behind transparent WebGL canvas.
       // In Studio mode, glCanvas already contains the opaque infinity-cove stage + reflective floor.
-      if (isCad) {
+      if (useCadBackground) {
         ctx.fillStyle = isDark ? '#0e1318' : '#f6f5f0';
         ctx.fillRect(0, 0, out.width, out.height);
         const gridStep = Math.max(24, Math.round(out.width / 22));
@@ -1152,7 +1156,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
         onPointerMissed={() => onSelectPart(null)}
       >
         <RendererBridge
-          isCad={isCad}
+          useCadBackground={useCadBackground}
+          isHybridOverlay={isHybridOverlay}
           isDark={isDark}
           studioLighting={studioLighting}
           captureRef={captureRef}
@@ -1167,8 +1172,8 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           mobileBottomInsetPx={mobileBottomInsetPx}
         />
 
-        {/* Lighting setup: Technical 3-point + metal fill in CAD; Reflective Infinity-Cove Stage in Studio */}
-        {isCad ? (
+        {/* Lighting setup: Technical 3-point in pure CAD; Studio HDR Environment in Studio & both Hybrid modes */}
+        {isCad && !isHybridOverlay ? (
           <>
             <ambientLight intensity={isDark ? 1.05 : 1.35} />
             <hemisphereLight
@@ -1205,7 +1210,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
             preset={studioLighting}
             isDark={isDark}
             floorY={floorY}
-            hideFloor={cameraPreset === 'bottom'}
+            hideFloor={useCadBackground || cameraPreset === 'bottom'}
             isMobileGpu={isMobileGpu}
           />
         )}
@@ -1215,6 +1220,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
             config={config}
             computed={computed}
             renderMode={renderMode}
+            isHybridOverlay={isHybridOverlay}
             isDark={isDark}
             explode={explode}
             xray={xray}

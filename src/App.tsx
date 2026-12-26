@@ -107,6 +107,10 @@ export function App() {
     sharedInitial ? sharedInitial.name ?? 'Shared Custom Phone' : null
   );
   const [renderMode, setRenderMode] = useState<RenderMode>('realistic');
+  const [isHybridUnlocked, setIsHybridUnlocked] = useState<boolean>(false);
+  const [isHybridOverlay, setIsHybridOverlay] = useState<boolean>(false);
+  const [secretUnlockToast, setSecretUnlockToast] = useState<boolean>(false);
+  const flipTimestampsRef = useRef<number[]>([]);
   const [isDark, setIsDark] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<ConfigTab>('size');
@@ -406,12 +410,31 @@ export function App() {
   }, []);
 
   const handleDoubleTapFlip = useCallback(() => {
-    soundEngine.playModeSwitch();
     setCameraPreset((prev) =>
       prev === 'iso-front' || prev === 'front' ? 'iso-rear' : 'iso-front'
     );
     setPresetTick((t) => t + 1);
-  }, []);
+
+    // Secret Easter Egg: 5 double-tap flips within 10s unlocks Hybrid CAD/Studio for this session!
+    if (!isHybridUnlocked) {
+      const now = performance.now();
+      const recent = flipTimestampsRef.current.filter((ts) => now - ts <= 10_000);
+      recent.push(now);
+      flipTimestampsRef.current = recent;
+
+      if (recent.length >= 5) {
+        flipTimestampsRef.current = [];
+        setIsHybridUnlocked(true);
+        setIsHybridOverlay(true);
+        setSecretUnlockToast(true);
+        soundEngine.playSecretUnlock();
+        window.setTimeout(() => setSecretUnlockToast(false), 3800);
+        return;
+      }
+    }
+
+    soundEngine.playModeSwitch();
+  }, [isHybridUnlocked]);
 
   const handleToggleExplode = useCallback(() => {
     if (isExplodeOpen || explode >= 0.05) {
@@ -1252,7 +1275,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleRenderModeChange('cad')}
-              className={`flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-[10px] font-semibold transition ${
+              className={`flex min-w-0 items-center justify-center whitespace-nowrap rounded-lg py-1 text-[10px] font-semibold transition ${
+                isHybridUnlocked ? 'flex-auto gap-0.5 px-1' : 'flex-1 gap-1 px-1.5'
+              } ${
                 renderMode === 'cad'
                   ? 'bg-[#0f62fe] text-white shadow-xs dark:bg-sky-500 dark:text-slate-950'
                   : 'opacity-75 hover:opacity-100'
@@ -1264,7 +1289,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleRenderModeChange('realistic')}
-              className={`flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-[10px] font-semibold transition ${
+              className={`flex min-w-0 items-center justify-center whitespace-nowrap rounded-lg py-1 text-[10px] font-semibold transition ${
+                isHybridUnlocked ? 'flex-auto gap-0.5 px-1' : 'flex-1 gap-1 px-1.5'
+              } ${
                 renderMode === 'realistic'
                   ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-slate-950'
                   : 'opacity-75 hover:opacity-100'
@@ -1273,6 +1300,25 @@ export function App() {
               <Sparkles className="h-3 w-3 shrink-0" />
               <span>Studio</span>
             </button>
+            {isHybridUnlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playToggle(!isHybridOverlay);
+                  setIsHybridOverlay((v) => !v);
+                }}
+                aria-label="Toggle Hybrid CAD/Studio Overlay"
+                aria-pressed={isHybridOverlay}
+                title="Secret Hybrid CAD / Studio Overlay"
+                className={`ml-0.5 flex shrink-0 items-center justify-center rounded-lg px-1 py-1 transition ${
+                  isHybridOverlay
+                    ? 'bg-gradient-to-tr from-[#0f62fe] via-sky-400 to-violet-500 text-white shadow-[0_0_10px_rgba(56,189,248,0.65)]'
+                    : 'text-sky-600/80 hover:bg-sky-500/10 hover:text-sky-600 dark:text-sky-400/80 dark:hover:text-sky-300'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" />
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex-1" />
@@ -1622,6 +1668,25 @@ export function App() {
                 <Sparkles className="h-3 w-3" />
                 <span>Studio</span>
               </button>
+              {isHybridUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playToggle(!isHybridOverlay);
+                    setIsHybridOverlay((v) => !v);
+                  }}
+                  aria-label="Toggle Hybrid CAD/Studio Overlay"
+                  aria-pressed={isHybridOverlay}
+                  title="Secret Hybrid CAD / Studio Overlay"
+                  className={`ml-0.5 flex items-center justify-center rounded-md px-1.5 py-1 transition ${
+                    isHybridOverlay
+                      ? 'bg-gradient-to-tr from-[#0f62fe] via-sky-400 to-violet-500 text-white shadow-[0_0_10px_rgba(56,189,248,0.65)]'
+                      : 'text-sky-600/80 hover:bg-sky-500/10 hover:text-sky-600 dark:text-sky-400/80 dark:hover:text-sky-300'
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                </button>
+              )}
             </div>
           )}
 
@@ -1710,6 +1775,25 @@ export function App() {
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Studio</span>
               </button>
+              {isHybridUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playToggle(!isHybridOverlay);
+                    setIsHybridOverlay((v) => !v);
+                  }}
+                  aria-label="Toggle Hybrid CAD/Studio Overlay"
+                  aria-pressed={isHybridOverlay}
+                  title="Secret Hybrid CAD / Studio Overlay"
+                  className={`ml-0.5 flex items-center justify-center rounded-md px-1.5 py-1 transition ${
+                    isHybridOverlay
+                      ? 'bg-gradient-to-tr from-[#0f62fe] via-sky-400 to-violet-500 text-white shadow-[0_0_12px_rgba(56,189,248,0.65)]'
+                      : 'text-sky-600/80 hover:bg-sky-500/10 hover:text-sky-600 dark:text-sky-400/80 dark:hover:text-sky-300'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
             {renderViewportControls(viewMenuDesktopRef, false)}
@@ -1990,6 +2074,7 @@ export function App() {
               config={config}
               computed={computed}
               renderMode={renderMode}
+              isHybridOverlay={isHybridOverlay}
               isDark={isDark}
               explode={explode}
               xray={xray}
@@ -2158,6 +2243,7 @@ export function App() {
               config={config}
               computed={computed}
               renderMode={renderMode}
+              isHybridOverlay={isHybridOverlay}
               isDark={isDark}
               explode={explode}
               xray={xray}
@@ -2312,6 +2398,22 @@ export function App() {
             : undefined
         }
       />
+
+      {/* === SECRET HYBRID CAD/STUDIO UNLOCKED TOAST === */}
+      {secretUnlockToast && (
+        <div className="pointer-events-auto fixed top-14 left-1/2 z-50 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-sky-400/50 bg-gradient-to-r from-slate-900/95 via-[#0c1c36]/95 to-indigo-950/95 px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_10px_30px_rgba(15,98,254,0.45)] backdrop-blur-md">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+          <span className="truncate">Secret Unlocked: Hybrid CAD / Studio</span>
+          <button
+            type="button"
+            onClick={() => setSecretUnlockToast(false)}
+            aria-label="Dismiss secret unlocked notice"
+            className="shrink-0 rounded-full p-0.5 text-slate-300 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* === SHARED LINK LOADED TOAST BANNER === */}
       {sharedBannerName && (

@@ -543,6 +543,52 @@ class SoundEngine {
       osc.stop(start + 0.52);
     });
   }
+
+  /** Classic Zelda-style 8-note secret discovery chime when Hybrid CAD/Studio is unlocked! */
+  public playSecretUnlock(): void {
+    this.vibrate([12, 35, 12, 35, 24]);
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Iconic puzzle-solved motif: G5, F#5, D#5, A4, G#4, E5, G#5, C6
+    const notes = [783.99, 739.99, 622.25, 440.0, 415.3, 659.25, 830.61, 1046.5];
+    const step = 0.095;
+
+    notes.forEach((freq, idx) => {
+      const start = now + idx * step;
+      const isFinal = idx === notes.length - 1;
+      const dur = isFinal ? 0.58 : 0.14;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(isFinal ? 0.085 : 0.07, start + 0.009);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+
+      // Subtle crystalline octave harmonic shimmer
+      const shimmer = ctx.createOscillator();
+      const sGain = ctx.createGain();
+      shimmer.type = 'sine';
+      shimmer.frequency.setValueAtTime(freq * 2, start);
+      sGain.gain.setValueAtTime(0.0001, start);
+      sGain.gain.linearRampToValueAtTime(isFinal ? 0.032 : 0.02, start + 0.008);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.85);
+
+      shimmer.connect(sGain);
+      sGain.connect(ctx.destination);
+      shimmer.start(start);
+      shimmer.stop(start + dur);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();

@@ -184,9 +184,9 @@ export const FRAMES: FrameOption[] = [
     weightG: 26,
     ipRating: 'IP68',
     passiveThermalW: 0.95,
-    metalness: 0.84,
-    roughness: 0.3,
-    notes: 'Lightweight, affordable, and excellent heat conduction through the rails.',
+    metalness: 0.88,
+    roughness: 0.22,
+    notes: 'Lightweight, affordable anodized satin-gloss alloy with excellent rail heat conduction.',
   },
   {
     id: 'stainless-steel',
@@ -197,9 +197,9 @@ export const FRAMES: FrameOption[] = [
     weightG: 42,
     ipRating: 'IP68',
     passiveThermalW: 0.55,
-    metalness: 1.0,
-    roughness: 0.04,
-    notes: 'High-gloss mirror-polished surgical steel with jewelry-grade chrome shine.',
+    metalness: 0.97,
+    roughness: 0.08,
+    notes: 'High-gloss polished surgical steel with refined jewelry-grade shine.',
   },
   {
     id: 'titanium-g5',
@@ -210,9 +210,9 @@ export const FRAMES: FrameOption[] = [
     weightG: 25,
     ipRating: 'IP68',
     passiveThermalW: 0.45,
-    metalness: 0.86,
-    roughness: 0.32,
-    notes: 'Ultra-rigid and lighter than steel with satin flagship titanium finish.',
+    metalness: 0.85,
+    roughness: 0.35,
+    notes: 'Ultra-rigid and lighter than steel with refined matte-satin brushed titanium finish.',
   },
 ];
 
