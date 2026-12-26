@@ -1219,8 +1219,8 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   // In Hybrid mode, keep the solid non-transparent photorealistic Studio shell while projecting color-coded 3D component outlines & very subtle fills!
   const isCad = isCadMode && !isHybridOverlay;
   const showCadEdges = isCadMode || isHybridOverlay;
-  const internalEdgeOpacity = isHybridOverlay ? (isDark ? 0.56 : 0.48) : 0.92;
-  const internalFillOpacity = isHybridOverlay ? (isDark ? 0.09 : 0.075) : 0;
+  const internalEdgeOpacity = isHybridOverlay ? (isDark ? 0.34 : 0.28) : 0.92;
+  const internalFillOpacity = isHybridOverlay ? (isDark ? 0.18 : 0.15) : 0;
 
   // Mobile/touch long-press controller: prevents component names popping up on tap, drag, or synthetic hover
   const longPressRef = useRef<{
@@ -2871,7 +2871,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             geometry={frameGeom}
             color={isHybridOverlay ? (isDark ? '#94a3b8' : '#64748b') : edgeColor}
             threshold={24}
-            opacity={isHybridOverlay ? 0.28 : 0.92}
+            opacity={isHybridOverlay ? 0.2 : 0.92}
           />
         )}
       </mesh>
@@ -3177,7 +3177,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
                 geometry={frontGlassGeom}
                 color={isHybridOverlay ? (isDark ? '#94a3b8' : '#64748b') : edgeColor}
                 threshold={24}
-                opacity={isHybridOverlay ? 0.22 : 0.65}
+                opacity={isHybridOverlay ? 0.16 : 0.65}
               />
             )}
           </mesh>
@@ -3299,7 +3299,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               geometry={backPanelGeom}
               color={isHybridOverlay ? (isDark ? '#94a3b8' : '#64748b') : edgeColor}
               threshold={24}
-              opacity={isHybridOverlay ? 0.22 : 0.65}
+              opacity={isHybridOverlay ? 0.16 : 0.65}
             />
           )}
         </mesh>
@@ -3475,7 +3475,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
                     geometry={islandGeom}
                     color={isHybridOverlay ? (isDark ? '#2dd4bf' : '#0d9488') : edgeColor}
                     threshold={24}
-                    opacity={isHybridOverlay ? 0.38 : 0.75}
+                    opacity={isHybridOverlay ? 0.26 : 0.75}
                   />
                 )}
               </mesh>
