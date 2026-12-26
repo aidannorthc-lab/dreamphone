@@ -1,6 +1,7 @@
 import { ComputedPhone, PhoneConfig, PhoneRadarScores, RealPhoneSpec } from '../types';
 import {
   DISPLAY_SIZES,
+  EXTRA_CAMERAS,
   FRAMES,
   TELEPHOTO_CAMERAS,
   WIRELESS_CHARGING,
@@ -879,6 +880,67 @@ export function estimateRealPhoneScores(phone: RealPhoneSpec): PhoneRadarScores 
   return { performance, camera, display, value, battery };
 }
 
+const SINGLE_CAM_IDS = new Set(['iphone-17e', 'iphone-air']);
+const TRIPLE_NO_TELE_IDS = new Set([
+  'galaxy-a26',
+  'galaxy-a36',
+  'galaxy-a56',
+  'redmi-note-15-pro',
+]);
+const QUAD_CAM_IDS = new Set(['galaxy-s26-ultra', 'xiaomi-17-ultra']);
+
+function getRealPhoneCameraProfile(phone: RealPhoneSpec): {
+  cameraCount: 1 | 2 | 3 | 4;
+  hasUltrawide: boolean;
+  hasTelephoto: boolean;
+  hasPeriscope: boolean;
+  hasMacroFiller: boolean;
+} {
+  if (SINGLE_CAM_IDS.has(phone.id)) {
+    return {
+      cameraCount: 1,
+      hasUltrawide: false,
+      hasTelephoto: false,
+      hasPeriscope: false,
+      hasMacroFiller: false,
+    };
+  }
+  if (QUAD_CAM_IDS.has(phone.id)) {
+    return {
+      cameraCount: 4,
+      hasUltrawide: true,
+      hasTelephoto: true,
+      hasPeriscope: true,
+      hasMacroFiller: false,
+    };
+  }
+  if (TRIPLE_NO_TELE_IDS.has(phone.id)) {
+    return {
+      cameraCount: 3,
+      hasUltrawide: true,
+      hasTelephoto: false,
+      hasPeriscope: false,
+      hasMacroFiller: true,
+    };
+  }
+  if (phone.hasTelephoto) {
+    return {
+      cameraCount: 3,
+      hasUltrawide: true,
+      hasTelephoto: true,
+      hasPeriscope: phone.hasPeriscope,
+      hasMacroFiller: false,
+    };
+  }
+  return {
+    cameraCount: 2,
+    hasUltrawide: true,
+    hasTelephoto: false,
+    hasPeriscope: false,
+    hasMacroFiller: false,
+  };
+}
+
 export function findClosestRealPhones(
   config: PhoneConfig,
   computed: ComputedPhone,
@@ -887,14 +949,30 @@ export function findClosestRealPhones(
   const displaySize = findById(DISPLAY_SIZES, config.displaySizeId);
   const frame = findById(FRAMES, config.frameId);
   const tele = findById(TELEPHOTO_CAMERAS, config.telephotoId);
+  const extraCam = findById(EXTRA_CAMERAS, config.extraCameraId);
   const wireless = findById(WIRELESS_CHARGING, config.wirelessChargingId);
 
   const userFrameMat: 'polycarbonate' | 'aluminum' | 'titanium' =
     frame.id === 'titanium-g5' ? 'titanium' : 'aluminum';
 
   const userHasWireless = wireless.watts > 0;
-  const userHasTele = tele.widthMm > 0;
-  const userHasPeriscope = tele.isPeriscope;
+  const userHasUw = config.ultrawideId !== 'uw-none';
+  const userHasExtraTele =
+    config.extraCameraId === 'extra-2x-portrait' ||
+    config.extraCameraId === 'extra-3x-tele' ||
+    config.extraCameraId === 'extra-10x-peri';
+  const userHasExtraFiller =
+    config.extraCameraId === 'extra-2mp-macro' ||
+    config.extraCameraId === 'extra-2mp-depth';
+  const userHasTele = tele.widthMm > 0 || userHasExtraTele;
+  const userHasPeriscope = tele.isPeriscope || extraCam.isPeriscope;
+  const userHasDualTele = tele.widthMm > 0 && userHasExtraTele;
+  const userCameraCount =
+    1 +
+    (userHasUw ? 1 : 0) +
+    (tele.widthMm > 0 ? 1 : 0) +
+    (extraCam.widthMm > 0 ? 1 : 0);
+
   const userHasFaceId = config.frontCameraCutout === 'dynamic-pill';
   const userHasAppleChip = config.socId === 'a20-pro' || config.socId === 'a19';
   const userHasAppleProChip = config.socId === 'a20-pro';
@@ -904,10 +982,7 @@ export function findClosestRealPhones(
   const userHasVisor = config.cameraLayout === 'pill-visor';
   const userHasRearScreen = config.cameraLayout === 'rear-screen';
   const userHasCircularCam = config.cameraLayout === 'circular-deco';
-  const userHasQuadCam =
-    config.ultrawideId !== 'uw-none' &&
-    config.telephotoId !== 'tele-none' &&
-    config.extraCameraId !== 'extra-none';
+  const userHasQuadCam = userCameraCount === 4;
 
   const scored = REAL_PHONES.map((phone) => {
     const isApple = phone.brand === 'Apple';
@@ -917,6 +992,7 @@ export function findClosestRealPhones(
     const isXiaomiUltra = phone.id === 'xiaomi-17-ultra';
     const isSony = phone.brand === 'Sony';
     const isHonorFaceId = phone.id === 'honor-magic-8-pro';
+    const phoneCam = getRealPhoneCameraProfile(phone);
 
     // Weighted similarity penalties (0 = identical, higher = farther)
     const screenDiff = Math.abs(displaySize.inches - phone.screenInches) / 1.1; // 0..1
@@ -931,29 +1007,64 @@ export function findClosestRealPhones(
     const jackDiff = config.hasHeadphoneJack === phone.hasHeadphoneJack ? 0 : 1.0;
     const sdDiff = config.hasMicroSd === phone.hasMicroSd ? 0 : 0.85;
     const wirelessDiff = userHasWireless === phone.hasWireless ? 0 : 0.65;
-    const periDiff = userHasPeriscope === phone.hasPeriscope ? 0 : 0.6;
-    const teleDiff = userHasTele === phone.hasTelephoto ? 0 : 0.45;
+    const camCountDiff = Math.abs(userCameraCount - phoneCam.cameraCount);
+    const uwDiff = userHasUw === phoneCam.hasUltrawide ? 0 : 1.0;
+    const teleDiff = userHasTele === phoneCam.hasTelephoto ? 0 : 1.0;
+    const periDiff = userHasPeriscope === phoneCam.hasPeriscope ? 0 : 1.0;
     const matDiff = userFrameMat === phone.frameMaterial ? 0 : 0.45;
 
     const weightedDistance =
-      screenDiff * 1.45 +
-      priceDiff * 1.15 +
-      thickDiff * 0.95 +
-      bumpDiff * 0.75 +
-      weightDiff * 0.85 +
-      battDiff * 1.2 +
-      perfDiff * 1.1 +
-      camDiff * 1.25 +
-      jackDiff * 1.15 +
-      sdDiff * 1.0 +
-      wirelessDiff * 0.75 +
-      periDiff * 0.8 +
-      teleDiff * 0.55 +
-      matDiff * 0.6;
+      screenDiff * 1.35 +
+      priceDiff * 1.1 +
+      thickDiff * 0.9 +
+      bumpDiff * 0.7 +
+      weightDiff * 0.8 +
+      battDiff * 1.15 +
+      perfDiff * 1.05 +
+      camDiff * 1.35 +
+      jackDiff * 1.1 +
+      sdDiff * 0.95 +
+      wirelessDiff * 0.7 +
+      camCountDiff * 1.95 +
+      uwDiff * 1.45 +
+      teleDiff * 2.6 +
+      periDiff * 1.4 +
+      matDiff * 0.55;
 
-    const maxWeight = 13.55;
-    const normalized = Math.min(1, weightedDistance / (maxWeight * 0.55));
+    const maxWeight = 19.1;
+    const normalized = Math.min(1, weightedDistance / (maxWeight * 0.5));
     let rawPercent = (1 - normalized) * 100;
+
+    // Heavy camera count & lens-type guardrails so e.g. telephoto builds don't match non-telephoto phones
+    if (userHasTele && !phoneCam.hasTelephoto) {
+      rawPercent -= 18;
+    } else if (!userHasTele && phoneCam.hasTelephoto) {
+      rawPercent -= 10;
+    }
+
+    if (userHasPeriscope && !phoneCam.hasPeriscope) {
+      rawPercent -= 7;
+    } else if (!userHasPeriscope && phoneCam.hasPeriscope) {
+      rawPercent -= 4;
+    }
+
+    if (userHasUw !== phoneCam.hasUltrawide) {
+      rawPercent -= 9;
+    }
+
+    if (camCountDiff >= 2) {
+      rawPercent -= 10;
+    } else if (camCountDiff === 0 && userHasTele === phoneCam.hasTelephoto) {
+      rawPercent += 4;
+    }
+
+    if (userHasExtraFiller && phoneCam.hasMacroFiller) {
+      rawPercent += 6;
+    }
+
+    if (userHasDualTele && phoneCam.cameraCount === 4) {
+      rawPercent += 8;
+    }
 
     // Moderate signature hardware trait bias (+12–18% boost for iconic brand ecosystems!)
     const signatureAligns: string[] = [];
@@ -1056,10 +1167,30 @@ export function findClosestRealPhones(
       differences.push(phone.hasMicroSd ? `${phone.name} adds microSD` : `No microSD on ${phone.name}`);
     }
 
-    if (userHasPeriscope && phone.hasPeriscope) {
+    if (userCameraCount === phoneCam.cameraCount) {
+      const camLabel =
+        userCameraCount === 1
+          ? 'Single rear camera'
+          : userCameraCount === 2
+            ? 'Dual rear cameras'
+            : userCameraCount === 3
+              ? 'Triple rear cameras'
+              : 'Quad rear cameras';
+      matches.push(camLabel);
+    } else {
+      differences.push(`${userCameraCount} rear cameras vs ${phoneCam.cameraCount}`);
+    }
+
+    if (userHasPeriscope && phoneCam.hasPeriscope) {
       matches.push('Folded periscope zoom');
-    } else if (userHasPeriscope !== phone.hasPeriscope) {
-      differences.push(phone.hasPeriscope ? `${phone.name} has periscope zoom` : `No periscope on ${phone.name}`);
+    } else if (userHasTele && phoneCam.hasTelephoto) {
+      matches.push('Optical telephoto zoom');
+    } else if (userHasTele && !phoneCam.hasTelephoto) {
+      differences.push(`No telephoto on ${phone.name}`);
+    } else if (!userHasTele && phoneCam.hasTelephoto) {
+      differences.push(`${phone.name} adds telephoto`);
+    } else if (userHasPeriscope !== phoneCam.hasPeriscope) {
+      differences.push(phoneCam.hasPeriscope ? `${phone.name} has periscope zoom` : `No periscope on ${phone.name}`);
     }
 
     if (userFrameMat === phone.frameMaterial) {
