@@ -110,6 +110,8 @@ export function App() {
   const [isHybridUnlocked, setIsHybridUnlocked] = useState<boolean>(false);
   const [isHybridOverlay, setIsHybridOverlay] = useState<boolean>(false);
   const [secretUnlockToast, setSecretUnlockToast] = useState<boolean>(false);
+  const [flourishTrigger, setFlourishTrigger] = useState<{ id: number; durationMs: number } | null>(null);
+  const flourishCounterRef = useRef<number>(0);
   const flipTimestampsRef = useRef<number[]>([]);
   const [isDark, setIsDark] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -399,10 +401,30 @@ export function App() {
       setXray(0);
       setShowDimensions(false);
     } else {
+      setIsHybridOverlay(false);
       setXray(0.78);
       setShowDimensions(true);
     }
   }, []);
+
+  const triggerFlourish = useCallback((durationMs: number) => {
+    flourishCounterRef.current += 1;
+    setFlourishTrigger({ id: flourishCounterRef.current, durationMs });
+  }, []);
+
+  const handleToggleHybridOverlay = useCallback(() => {
+    setIsHybridOverlay((prev) => {
+      const next = !prev;
+      soundEngine.playToggle(next);
+      if (next) {
+        setRenderMode('realistic');
+        setXray(0);
+        setShowDimensions(false);
+        triggerFlourish(1150);
+      }
+      return next;
+    });
+  }, [triggerFlourish]);
 
   const handleCameraPreset = useCallback((preset: CameraPreset) => {
     setCameraPreset(preset);
@@ -426,15 +448,19 @@ export function App() {
         flipTimestampsRef.current = [];
         setIsHybridUnlocked(true);
         setIsHybridOverlay(true);
+        setRenderMode('realistic');
+        setXray(0);
+        setShowDimensions(false);
         setSecretUnlockToast(true);
         soundEngine.playSecretUnlock();
+        triggerFlourish(1200);
         window.setTimeout(() => setSecretUnlockToast(false), 3800);
         return;
       }
     }
 
     soundEngine.playModeSwitch();
-  }, [isHybridUnlocked]);
+  }, [isHybridUnlocked, triggerFlourish]);
 
   const handleToggleExplode = useCallback(() => {
     if (isExplodeOpen || explode >= 0.05) {
@@ -535,8 +561,10 @@ export function App() {
 
   const handleOpenClosestMatch = useCallback(
     (origin?: AppMode) => {
+      const nextScanNum = matchScanCount + 1;
+      const durationMs = nextScanNum <= 1 ? 1550 : 1050;
       setMatchReturnMode(origin ?? mode);
-      setMatchScanCount((c) => c + 1);
+      setMatchScanCount(nextScanNum);
       setExplode(0);
       setIsExplodeOpen(false);
       setIsMobile3DFullscreen(false);
@@ -550,8 +578,9 @@ export function App() {
       setPresetTick((t) => t + 1);
       setMode('build');
       setBuildPhase('scanning');
+      triggerFlourish(durationMs);
     },
-    [mode]
+    [mode, matchScanCount, triggerFlourish]
   );
 
   const handleFinishBuild = useCallback(() => {
@@ -1303,10 +1332,7 @@ export function App() {
             {isHybridUnlocked && (
               <button
                 type="button"
-                onClick={() => {
-                  soundEngine.playToggle(!isHybridOverlay);
-                  setIsHybridOverlay((v) => !v);
-                }}
+                onClick={handleToggleHybridOverlay}
                 aria-label="Toggle Hybrid CAD/Studio Overlay"
                 aria-pressed={isHybridOverlay}
                 title="Secret Hybrid CAD / Studio Overlay"
@@ -1671,10 +1697,7 @@ export function App() {
               {isHybridUnlocked && (
                 <button
                   type="button"
-                  onClick={() => {
-                    soundEngine.playToggle(!isHybridOverlay);
-                    setIsHybridOverlay((v) => !v);
-                  }}
+                  onClick={handleToggleHybridOverlay}
                   aria-label="Toggle Hybrid CAD/Studio Overlay"
                   aria-pressed={isHybridOverlay}
                   title="Secret Hybrid CAD / Studio Overlay"
@@ -1778,10 +1801,7 @@ export function App() {
               {isHybridUnlocked && (
                 <button
                   type="button"
-                  onClick={() => {
-                    soundEngine.playToggle(!isHybridOverlay);
-                    setIsHybridOverlay((v) => !v);
-                  }}
+                  onClick={handleToggleHybridOverlay}
                   aria-label="Toggle Hybrid CAD/Studio Overlay"
                   aria-pressed={isHybridOverlay}
                   title="Secret Hybrid CAD / Studio Overlay"
@@ -2094,6 +2114,7 @@ export function App() {
               showGuidedTelemetry={buildPhase === 'steps'}
               isCompactViewport={isCompactSplitViewport}
               mobileBottomInsetPx={mobileBottomInsetPx}
+              flourishTrigger={flourishTrigger}
               isMobileGpu={isMobileGpu}
               exportTriggerRef={viewportExportRef}
               onSnapshotSaved={handleSnapshotSaved}
@@ -2129,7 +2150,7 @@ export function App() {
               <BuildScannerOverlay
                 config={config}
                 computed={computed}
-                durationMs={matchScanCount <= 1 ? 1550 : 650}
+                durationMs={matchScanCount <= 1 ? 1550 : 1050}
                 onComplete={handleScanComplete}
               />
             )}
@@ -2255,6 +2276,7 @@ export function App() {
               hoveredPartId={hoveredPartId}
               isCompactViewport={isCompactSplitViewport}
               mobileBottomInsetPx={mobileBottomInsetPx}
+              flourishTrigger={flourishTrigger}
               isMobileGpu={isMobileGpu}
               exportTriggerRef={viewportExportRef}
               onSnapshotSaved={handleSnapshotSaved}

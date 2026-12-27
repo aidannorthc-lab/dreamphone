@@ -59,6 +59,8 @@ interface PhoneViewport3DProps {
   isCompactViewport?: boolean;
   /** Visible mobile bottom-sheet height (px) — smoothly shifts & scales camera frustum with zero WebGL resize */
   mobileBottomInsetPx?: number;
+  /** Cinematic showcase flourish trigger (smooth spin + explode + zoom-out & return) */
+  flourishTrigger?: { id: number; durationMs: number } | null;
   /** Adaptive mobile WebGL tier (512px reflector, 1024px shadows, 1.5x DPR cap) */
   isMobileGpu?: boolean;
   /** Exposes the high-res PNG exporter to external UI buttons (e.g. Top Bar & Reveal screen) */
@@ -226,6 +228,7 @@ const CameraRig: React.FC<{
   cancelAnimRef: React.MutableRefObject<(() => void) | null>;
   onAnimatingChange: (animating: boolean) => void;
   mobileBottomInsetPx?: number;
+  flourishZoomRef: React.MutableRefObject<number>;
 }> = ({
   preset,
   presetTick,
@@ -234,6 +237,7 @@ const CameraRig: React.FC<{
   cancelAnimRef,
   onAnimatingChange,
   mobileBottomInsetPx = 0,
+  flourishZoomRef,
 }) => {
   const { camera, size } = useThree();
   const targetPos = useRef(new THREE.Vector3(...PRESET_POSITIONS['iso-rear']));
@@ -241,6 +245,7 @@ const CameraRig: React.FC<{
   const animating = useRef(false);
   const smoothedInsetRef = useRef<number>(mobileBottomInsetPx);
   const appliedInsetRef = useRef<number>(-1);
+  const appliedFlourishZoomRef = useRef<number>(1);
   const lastSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   useEffect(() => {
@@ -282,7 +287,7 @@ const CameraRig: React.FC<{
       }
     }
 
-    // Smoothly frame the 3D phone centered above the mobile bottom sheet using PerspectiveCamera viewOffset (0 WebGL buffer reallocs!)
+    // Smoothly frame the 3D phone centered above the mobile bottom sheet + apply showcase flourish zoom-out/return!
     const persp = camera as THREE.PerspectiveCamera;
     if (persp.isPerspectiveCamera && size.width > 0 && size.height > 0) {
       const targetInset = Math.max(0, Math.min(size.height * 0.62, mobileBottomInsetPx));
@@ -292,16 +297,21 @@ const CameraRig: React.FC<{
           ? targetInset
           : smoothedInsetRef.current + (targetInset - smoothedInsetRef.current) * lerpAlpha;
 
+      const fZoom = flourishZoomRef.current;
       const sizeChanged =
         lastSizeRef.current.w !== size.width || lastSizeRef.current.h !== size.height;
-      if (sizeChanged || Math.abs(smoothedInsetRef.current - appliedInsetRef.current) > 0.2) {
+      const insetChanged = Math.abs(smoothedInsetRef.current - appliedInsetRef.current) > 0.2;
+      const zoomChanged = Math.abs(fZoom - appliedFlourishZoomRef.current) > 0.0008;
+
+      if (sizeChanged || insetChanged || zoomChanged) {
         lastSizeRef.current = { w: size.width, h: size.height };
         appliedInsetRef.current = smoothedInsetRef.current;
+        appliedFlourishZoomRef.current = fZoom;
 
         if (smoothedInsetRef.current > 0.5) {
           const visH = Math.max(220, size.height - smoothedInsetRef.current);
-          const targetZoom = Math.max(0.54, Math.min(1, (visH / size.height) * 0.98));
-          persp.zoom = targetZoom;
+          const baseZoom = Math.max(0.54, Math.min(1, (visH / size.height) * 0.98));
+          persp.zoom = baseZoom * fZoom;
           persp.setViewOffset(
             size.width,
             size.height,
@@ -312,7 +322,7 @@ const CameraRig: React.FC<{
           );
           persp.updateProjectionMatrix();
         } else {
-          persp.zoom = 1;
+          persp.zoom = fZoom;
           persp.clearViewOffset();
           persp.updateProjectionMatrix();
         }
@@ -321,6 +331,28 @@ const CameraRig: React.FC<{
   });
 
   return null;
+};
+
+/**
+ * Smoothly rotates the phone group 360° with cubic acceleration/deceleration and subtle tilt
+ * during Closest Match scan & Hybrid Mode unlock flourishes.
+ */
+const FlourishRotator: React.FC<{
+  spinRadRef: React.MutableRefObject<number>;
+  bellRef: React.MutableRefObject<number>;
+  children: React.ReactNode;
+}> = ({ spinRadRef, bellRef, children }) => {
+  const groupRef = useRef<THREE.Group | null>(null);
+  useFrame(() => {
+    if (!groupRef.current) return;
+    groupRef.current.rotation.y = spinRadRef.current;
+    groupRef.current.rotation.x = bellRef.current * 0.075;
+  });
+  return (
+    <group ref={groupRef} position={[0, 0.75, 0]}>
+      {children}
+    </group>
+  );
 };
 
 /**
@@ -883,6 +915,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   showGuidedTelemetry = false,
   isCompactViewport = false,
   mobileBottomInsetPx = 0,
+  flourishTrigger = null,
   isMobileGpu = false,
   exportTriggerRef,
   onSnapshotSaved,
@@ -933,6 +966,54 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
   );
 
   const [isPresetAnimating, setIsPresetAnimating] = useState(false);
+
+  // Smooth showcase flourish controller (spin + explode + zoom-out & return on Closest Match & Hybrid unlock)
+  const [flourishExplode, setFlourishExplode] = useState<number>(0);
+  const flourishSpinRadRef = useRef<number>(0);
+  const flourishBellRef = useRef<number>(0);
+  const flourishZoomRef = useRef<number>(1);
+
+  useEffect(() => {
+    if (!flourishTrigger || flourishTrigger.id <= 0) return;
+    let start: number | null = null;
+    let rafId = 0;
+    const duration = Math.max(550, flourishTrigger.durationMs);
+
+    const tick = (now: number) => {
+      if (start === null) start = now;
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+
+      // Smooth cubic ease-in-out S-curve for full 360° spin (zero start/end velocity!)
+      const easedSpin = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      // Smooth bell curve with zero start/end velocity for explode & slight zoom-out!
+      const bell = Math.pow(Math.sin(Math.PI * t), 1.6);
+
+      flourishSpinRadRef.current = easedSpin * Math.PI * 2;
+      flourishBellRef.current = bell;
+      flourishZoomRef.current = 1 - 0.19 * bell;
+      setFlourishExplode(bell * 0.86);
+
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        flourishSpinRadRef.current = 0;
+        flourishBellRef.current = 0;
+        flourishZoomRef.current = 1;
+        setFlourishExplode(0);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      flourishSpinRadRef.current = 0;
+      flourishBellRef.current = 0;
+      flourishZoomRef.current = 1;
+      setFlourishExplode(0);
+    };
+  }, [flourishTrigger]);
+
+  const effectiveExplode = Math.max(explode, flourishExplode);
 
   const isCad = renderMode === 'cad';
   const useCadBackground = isCad || isHybridOverlay;
@@ -1170,6 +1251,7 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           cancelAnimRef={cancelAnimRef}
           onAnimatingChange={setIsPresetAnimating}
           mobileBottomInsetPx={mobileBottomInsetPx}
+          flourishZoomRef={flourishZoomRef}
         />
 
         {/* Lighting setup: Technical 3-point in pure CAD; Studio HDR Environment in Studio & both Hybrid modes */}
@@ -1215,14 +1297,14 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           />
         )}
 
-        <group position={[0, 0.75, 0]}>
+        <FlourishRotator spinRadRef={flourishSpinRadRef} bellRef={flourishBellRef}>
           <PhoneAssembly
             config={config}
             computed={computed}
             renderMode={renderMode}
             isHybridOverlay={isHybridOverlay}
             isDark={isDark}
-            explode={explode}
+            explode={effectiveExplode}
             xray={xray}
             assemblyStage={assemblyStage}
             selectedPartId={selectedPartId}
@@ -1235,10 +1317,10 @@ export const PhoneViewport3D: React.FC<PhoneViewport3DProps> = ({
           <DimensionAnnotations
             computed={computed}
             isDark={isDark}
-            explode={explode}
+            explode={effectiveExplode}
             visible={showDimensions}
           />
-        </group>
+        </FlourishRotator>
 
         <OrbitControls
           ref={controlsRef}
