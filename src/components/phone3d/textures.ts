@@ -50,7 +50,8 @@ export function createScreenTexture(
   displayLabel: string,
   refreshRate: string,
   cutout: FrontCameraCutout = 'punch-hole',
-  wallpaperId: WallpaperStyleId | string = 'titanium-wave'
+  wallpaperId: WallpaperStyleId | string = 'titanium-wave',
+  hasUltrasonicFp = false
 ): THREE.CanvasTexture {
   const W = 1024;
   const H = 2048;
@@ -131,8 +132,8 @@ export function createScreenTexture(
   // 3. REALISTIC STATUS BAR (5G+, Signal Bars, Wi-Fi Arcs, Battery Pill)
   drawStatusBar(ctx, W);
 
-  // 4. LOCK ICON + DATE / WEATHER LINE
-  drawLockAndDate(ctx, W);
+  // 4. LOCK / FACE ID ICON + DATE / WEATHER LINE
+  drawLockAndDate(ctx, W, cutout === 'dynamic-pill');
 
   // 5. HERO FLAGSHIP CLOCK ("09:41") — pure radiant white with subtle dual depth/glow
   ctx.save();
@@ -154,6 +155,11 @@ export function createScreenTexture(
 
   // 6. SLEEK FROSTED GLASS WIDGET PILL
   drawGlassWidgetPill(ctx, W, displayLabel, refreshRate, accentLight);
+
+  // 6b. UNDER-DISPLAY ULTRASONIC FINGERPRINT ICON (aligned directly over physical sensor at y = 77%!)
+  if (hasUltrasonicFp) {
+    drawFingerprintScannerIcon(ctx, W / 2, Math.round(H * 0.77), accentLight);
+  }
 
   // 7. BOTTOM QUICK-ACTION GLASS BUTTONS (FLASHLIGHT + CAMERA)
   drawQuickActionButton(ctx, 146, H - 208, 56, 'flashlight');
@@ -1212,24 +1218,70 @@ function drawStatusBar(ctx: CanvasRenderingContext2D, W: number) {
   ctx.restore();
 }
 
-function drawLockAndDate(ctx: CanvasRenderingContext2D, W: number) {
+function drawLockAndDate(ctx: CanvasRenderingContext2D, W: number, hasFaceId = false) {
   const cx = W / 2;
   ctx.save();
 
-  // Crisp vector padlock icon
-  const lockY = 186;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, lockY - 6, 11, Math.PI, 0, false);
-  ctx.lineTo(cx + 11, lockY + 4);
-  ctx.moveTo(cx - 11, lockY - 6);
-  ctx.lineTo(cx - 11, lockY + 4);
-  ctx.stroke();
+  if (hasFaceId) {
+    // Crisp Apple-style Face ID bracket icon under the Dynamic Pill
+    const fy = 192;
+    const s = 22; // half-box size
+    const arm = 10;
+    const r = 6;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.32)';
+    ctx.shadowBlur = 10;
 
-  roundRect(ctx, cx - 16, lockY + 3, 32, 24, 6);
-  ctx.fill();
+    // 4 rounded corner brackets
+    const corners: [number, number][] = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ];
+    corners.forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * (s - arm), fy + sy * s);
+      ctx.lineTo(cx + sx * (s - r), fy + sy * s);
+      ctx.quadraticCurveTo(cx + sx * s, fy + sy * s, cx + sx * s, fy + sy * (s - r));
+      ctx.lineTo(cx + sx * s, fy + sy * (s - arm));
+      ctx.stroke();
+    });
+
+    // Minimalist Face ID eyes, nose bridge & gentle smile
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, fy - 7);
+    ctx.lineTo(cx - 8, fy - 2);
+    ctx.moveTo(cx + 8, fy - 7);
+    ctx.lineTo(cx + 8, fy - 2);
+    ctx.moveTo(cx + 0.5, fy - 7);
+    ctx.lineTo(cx + 0.5, fy + 2);
+    ctx.lineTo(cx - 2.5, fy + 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, fy + 2, 8.5, Math.PI * 0.22, Math.PI * 0.78, false);
+    ctx.stroke();
+  } else {
+    // Crisp vector padlock icon
+    const lockY = 186;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, lockY - 6, 11, Math.PI, 0, false);
+    ctx.lineTo(cx + 11, lockY + 4);
+    ctx.moveTo(cx - 11, lockY - 6);
+    ctx.lineTo(cx - 11, lockY + 4);
+    ctx.stroke();
+
+    roundRect(ctx, cx - 16, lockY + 3, 32, 24, 6);
+    ctx.fill();
+  }
 
   // Date & Weather line
   ctx.textAlign = 'center';
@@ -1238,6 +1290,79 @@ function drawLockAndDate(ctx: CanvasRenderingContext2D, W: number) {
   ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
   ctx.shadowBlur = 12;
   ctx.fillText('TUESDAY, MAY 19   ·   21° CLEAR', cx, 270);
+  ctx.restore();
+}
+
+function drawFingerprintScannerIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  accentLight: string
+) {
+  ctx.save();
+
+  // Subtle ambient halo behind the under-display optical/ultrasonic scanner ring
+  const halo = ctx.createRadialGradient(cx, cy, 18, cx, cy, 94);
+  halo.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+  halo.addColorStop(0.6, 'rgba(186, 230, 253, 0.10)');
+  halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 94, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Frosted glass target circle
+  const r = 64;
+  ctx.fillStyle = 'rgba(10, 18, 32, 0.34)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crisp vector fingerprint ridges inside the scanner circle
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.shadowColor = accentLight;
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = 'round';
+
+  // Innermost core loop
+  ctx.beginPath();
+  ctx.arc(cx, cy - 2, 10, Math.PI * 1.05, Math.PI * 2.15, false);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy + 4, 10, Math.PI * 0.12, Math.PI * 0.88, false);
+  ctx.stroke();
+
+  // Mid ridge rings (broken naturally like a real biometric icon)
+  ctx.beginPath();
+  ctx.arc(cx, cy - 1, 20, Math.PI * 0.92, Math.PI * 1.85, false);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy + 1, 20, Math.PI * 0.04, Math.PI * 0.72, false);
+  ctx.stroke();
+
+  // Outer-mid ridge rings
+  ctx.beginPath();
+  ctx.arc(cx, cy, 31, Math.PI * 1.08, Math.PI * 1.94, false);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 31, Math.PI * 0.14, Math.PI * 0.82, false);
+  ctx.stroke();
+
+  // Outermost ridge arcs
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, Math.PI * 1.18, Math.PI * 1.82, false);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, Math.PI * 0.22, Math.PI * 0.74, false);
+  ctx.stroke();
+
   ctx.restore();
 }
 

@@ -180,13 +180,13 @@ const CadBox: React.FC<{
           />
         </mesh>
       )}
-      {showEdges && (
+      {showEdges && !xrayOverlay && (
         <CadOutline
           geometry={geom}
           color={edgeColor}
           threshold={15}
           opacity={edgeOpacity}
-          xrayOverlay={xrayOverlay}
+          xrayOverlay={false}
         />
       )}
     </mesh>
@@ -248,13 +248,13 @@ const CadRoundedSlab: React.FC<{
           />
         </mesh>
       )}
-      {showEdges && (
+      {showEdges && !xrayOverlay && (
         <CadOutline
           geometry={geom}
           color={edgeColor}
           threshold={22}
           opacity={edgeOpacity}
-          xrayOverlay={xrayOverlay}
+          xrayOverlay={false}
         />
       )}
     </mesh>
@@ -1216,11 +1216,11 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
   onHoverPart,
 }) => {
   const isCadMode = renderMode === 'cad';
-  // In Hybrid mode, keep the solid non-transparent photorealistic Studio shell while projecting color-coded 3D component outlines & very subtle fills!
+  // In Hybrid mode, keep the solid non-transparent photorealistic Studio shell while projecting edgeless color-coded 3D component fills!
   const isCad = isCadMode && !isHybridOverlay;
   const showCadEdges = isCadMode || isHybridOverlay;
-  const internalEdgeOpacity = isHybridOverlay ? (isDark ? 0.34 : 0.28) : 0.92;
-  const internalFillOpacity = isHybridOverlay ? (isDark ? 0.18 : 0.15) : 0;
+  const internalEdgeOpacity = isHybridOverlay ? 0 : 0.92;
+  const internalFillOpacity = isHybridOverlay ? (isDark ? 0.24 : 0.20) : 0;
 
   // Mobile/touch long-press controller: prevents component names popping up on tap, drag, or synthetic hover
   const longPressRef = useRef<{
@@ -1594,7 +1594,8 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         `${displaySize.inches}" ${displayPanel.type}`,
         displayPanel.refreshRate,
         config.frontCameraCutout,
-        config.wallpaperId
+        config.wallpaperId,
+        config.hasUltrasonicFp && displayPanel.type === 'OLED'
       ),
     [
       accentColor,
@@ -1603,6 +1604,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
       displayPanel.refreshRate,
       config.frontCameraCutout,
       config.wallpaperId,
+      config.hasUltrasonicFp,
     ]
   );
 
@@ -2531,7 +2533,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             showEdges={showCadEdges || ghostForFrontCutaway}
             xrayOverlay={isHybridOverlay}
             edgeOpacity={internalEdgeOpacity}
-            fillOpacity={internalFillOpacity}
+            fillOpacity={internalFillOpacity * 0.34}
             edgeColor={currentEdgeColor}
           >
             <meshStandardMaterial
@@ -2548,9 +2550,9 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               }
               metalness={config.coolingId === 'graphite' ? 0.22 : isCad ? 0.38 : 0.84}
               roughness={isCad ? 0.52 : 0.28}
-              transparent={isCad || ghostForFrontCutaway}
-              opacity={ghostForFrontCutaway ? 0.16 : isCad ? 0.86 : 0.96}
-              depthWrite={!ghostForFrontCutaway}
+              transparent
+              opacity={ghostForFrontCutaway ? 0.12 : isCad ? 0.40 : 0.64}
+              depthWrite={false}
             />
           </CadRoundedSlab>
         </group>
@@ -2866,12 +2868,12 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             envMapIntensity={isPolishedSteel ? 1.65 : isAluminum ? 1.32 : 1.08}
           />
         )}
-        {showCadEdges && (
+        {isCad && (
           <CadOutline
             geometry={frameGeom}
-            color={isHybridOverlay ? (isDark ? '#94a3b8' : '#64748b') : edgeColor}
+            color={edgeColor}
             threshold={24}
-            opacity={isHybridOverlay ? 0.2 : 0.92}
+            opacity={0.92}
           />
         )}
       </mesh>
@@ -2918,7 +2920,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         </mesh>
         <mesh geometry={powerBtnGeom} position={[0, 0, 0.034]} castShadow={!isCad}>
           <meshPhysicalMaterial {...btnMatProps} />
-          {showCadEdges && <CadOutline geometry={powerBtnGeom} color={edgeColor} threshold={22} />}
+          {isCad && <CadOutline geometry={powerBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
 
@@ -2928,7 +2930,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         </mesh>
         <mesh geometry={volBtnGeom} position={[0, 0, 0.034]} castShadow={!isCad}>
           <meshPhysicalMaterial {...btnMatProps} />
-          {showCadEdges && <CadOutline geometry={volBtnGeom} color={edgeColor} threshold={22} />}
+          {isCad && <CadOutline geometry={volBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
 
@@ -2938,7 +2940,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         </mesh>
         <mesh geometry={volBtnGeom} position={[0, 0, 0.034]} castShadow={!isCad}>
           <meshPhysicalMaterial {...btnMatProps} />
-          {showCadEdges && <CadOutline geometry={volBtnGeom} color={edgeColor} threshold={22} />}
+          {isCad && <CadOutline geometry={volBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
 
@@ -2949,7 +2951,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
         </mesh>
         <mesh geometry={actionBtnGeom} position={[0, 0, 0.032]} castShadow={!isCad}>
           <meshPhysicalMaterial {...btnMatProps} />
-          {showCadEdges && <CadOutline geometry={actionBtnGeom} color={edgeColor} threshold={22} />}
+          {isCad && <CadOutline geometry={actionBtnGeom} color={edgeColor} threshold={22} />}
         </mesh>
       </group>
 
@@ -3063,7 +3065,7 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
             metalness={assemblyStage === 0 ? 0.72 : 0.45}
             depthWrite={false}
           />
-          {showCadEdges && (
+          {isCad && (
             <CadOutline
               geometry={midplateGeom}
               color={edgeColor}
@@ -3172,12 +3174,12 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
                 depthWrite={!isFrontBackingTransparent}
               />
             )}
-            {showCadEdges && (
+            {isCad && (
               <CadOutline
                 geometry={frontGlassGeom}
-                color={isHybridOverlay ? (isDark ? '#94a3b8' : '#64748b') : edgeColor}
+                color={edgeColor}
                 threshold={24}
-                opacity={isHybridOverlay ? 0.16 : 0.65}
+                opacity={0.65}
               />
             )}
           </mesh>
@@ -3294,12 +3296,12 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
               depthWrite={!isBackPanelTransparent}
             />
           )}
-          {showCadEdges && (
+          {isCad && (
             <CadOutline
               geometry={backPanelGeom}
-              color={isHybridOverlay ? (isDark ? '#94a3b8' : '#64748b') : edgeColor}
+              color={edgeColor}
               threshold={24}
-              opacity={isHybridOverlay ? 0.16 : 0.65}
+              opacity={0.65}
             />
           )}
         </mesh>
@@ -3470,12 +3472,12 @@ export const PhoneAssembly: React.FC<PhoneAssemblyProps> = ({
                     depthWrite={!isShellTransparent}
                   />
                 )}
-                {showCadEdges && (
+                {isCad && (
                   <CadOutline
                     geometry={islandGeom}
-                    color={isHybridOverlay ? (isDark ? '#2dd4bf' : '#0d9488') : edgeColor}
+                    color={edgeColor}
                     threshold={24}
-                    opacity={isHybridOverlay ? 0.26 : 0.75}
+                    opacity={0.75}
                   />
                 )}
               </mesh>
