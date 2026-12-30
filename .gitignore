@@ -24,3 +24,6 @@ desktop.ini
 .env
 .env.*
 !.env.example
+
+# Separate local projects
+corkbuilder/

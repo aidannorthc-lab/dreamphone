@@ -47,7 +47,6 @@ import {
   persistSavedPhones,
 } from './utils/savedPhones';
 import { BuildStartOverlay } from './components/BuildStartOverlay';
-import { ClosestPhoneModal } from './components/ClosestPhoneModal';
 import { ConfiguratorPanel, PRESET_BUILDS } from './components/ConfiguratorPanel';
 import { EngineeringDashboard } from './components/EngineeringDashboard';
 import { GUIDED_STEPS, GuidedBuilderPanel } from './components/GuidedBuilderPanel';
@@ -138,7 +137,6 @@ export function App() {
   // Modals, Mobile Split-Screen & UI feedback
   const { currency, meta: currencyMeta, setCurrency, cycleCurrency, formatPrice, formatRetail } =
     useCurrency();
-  const [isMatcherOpen, setIsMatcherOpen] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
   const [isMobile3DFullscreen, setIsMobile3DFullscreen] = useState<boolean>(false);
@@ -570,7 +568,6 @@ export function App() {
       setIsMobile3DFullscreen(false);
       setIsRevealCollapsed(false);
       setIsMobileSpecsOpen(false);
-      setIsMatcherOpen(false);
       setRenderMode('realistic');
       setXray(0);
       setShowDimensions(false);
@@ -665,7 +662,6 @@ export function App() {
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        isMatcherOpen ||
         isGuideOpen ||
         (mode === 'build' && (buildPhase === 'start' || buildPhase === 'scanning'))
       ) {
@@ -699,7 +695,6 @@ export function App() {
     handleRenderModeChange,
     renderMode,
     explode,
-    isMatcherOpen,
     isGuideOpen,
     mode,
     buildPhase,
@@ -2397,15 +2392,6 @@ export function App() {
           </div>
         </div>
       )}
-
-      {/* === CLOSEST REAL PHONE MODAL === */}
-      <ClosestPhoneModal
-        isOpen={isMatcherOpen}
-        onClose={() => setIsMatcherOpen(false)}
-        config={config}
-        computed={computed}
-        onSavePhone={() => handleSaveCurrentPhone()}
-      />
 
       {/* === SAVED PHONES GARAGE MODAL === */}
       <SavedPhonesModal
